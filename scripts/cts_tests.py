@@ -141,14 +141,14 @@ strings).
 What's wrong with a case, or the empty string when it passes.
 
     let ctsProblem(query: String, mustFail: Boolean, document: String, results: String, paths: String): String {{
-      let error = checkJsonPath(query);
+      let error = JsonPath.check(query);
       if (mustFail) {{
         return if (error == null) {{ "compiled, but must fail" }} else {{ "" }};
       }}
       if (error != null) {{
         return "failed to compile: ${{error.toString()}}";
       }}
-      let path = compileJsonPath(query) orelse panic();
+      let path = JsonPath.compile(query) orelse panic();
       let nodes = path.nodes(parseJson(document) orelse panic());
       let values = new ListBuilder<JsonSyntaxTree>();
       let pathTexts = new ListBuilder<String>();

@@ -10,7 +10,7 @@ Runs `query` on the JSON text `document`, giving the values as JSON
 text, then the paths.
 
     let run(query: String, document: String): String {
-      let path = compileJsonPath(query) orelse panic();
+      let path = JsonPath.compile(query) orelse panic();
       let nodes = path.nodes(parseJson(document) orelse panic());
       let values = nodes.join(",") { n => jsonText(n.value) };
       let paths = nodes.join(" ") { n => n.path.toString() };
@@ -24,18 +24,18 @@ text, then the paths.
     }
 
     let pathsOf(query: String, document: String): String {
-      let path = compileJsonPath(query) orelse panic();
+      let path = JsonPath.compile(query) orelse panic();
       path.nodes(parseJson(document) orelse panic()).join(" ") { n => n.path.toString() }
     }
 
     let errorOf(query: String): String {
-      (checkJsonPath(query) ?? panic()).toString()
+      (JsonPath.check(query) ?? panic()).toString()
     }
 
 ## The API
 
     test("values, first, and text") {
-      let path = compileJsonPath("$.a[*]") orelse panic();
+      let path = JsonPath.compile("$.a[*]") orelse panic();
       let document = parseJson("{\"a\": [1, \"x\"]}") orelse panic();
       assert(path.text == "$.a[*]");
       assert(path.values(document).join(",") { v => jsonText(v) } == "1,\"x\"");
@@ -44,13 +44,13 @@ text, then the paths.
       let first = path.first(document) ?? panic();
       assert(first.path.toString() == "$['a'][0]");
       assert(path.first(parseJson("{}") orelse panic()) == null);
-      assert(checkJsonPath("$.a[*]") == null);
+      assert(JsonPath.check("$.a[*]") == null);
     }
 
     test("compiling a bad query throws") {
-      let offset = do { compileJsonPath("$.a["); -1 } catch (e) { e.offset };
+      let offset = do { JsonPath.compile("$.a["); -1 } catch (e) { e.offset };
       assert(offset == 4);
-      let message = do { compileJsonPath("$.a["); "" } catch (e) { e.message };
+      let message = do { JsonPath.compile("$.a["); "" } catch (e) { e.message };
       assert(message == "unexpected end of query");
     }
 
@@ -164,7 +164,7 @@ past the size cap, and, for now, a Unicode category like `\p{Lu}`,
 which the dialect rejects until `std/regex` has categories.
 
     test("bad patterns give false") {
-      assert(checkJsonPath("$[?match(@, '[')]") == null);
+      assert(JsonPath.check("$[?match(@, '[')]") == null);
       assert(pathsOf("$[?match(@, 'a{2,1}')]", "[\"aa\"]") == "");
       assert(pathsOf("$[?!match(@, 'a{2,1}')]", "[\"aa\"]") == "$[0]");
       assert(pathsOf("$[?search(@, '\\\\d')]", "[\"1\", \"\\\\d\"]") == "");
@@ -184,12 +184,12 @@ which the dialect rejects until `std/regex` has categories.
         "{"store": {"book": [{"title": "Moby Dick", "price": 8.99},
         "                    {"title": "Ulysses", "price": 21}]}}
       ) orelse panic();
-      let cheap = compileJsonPath("$.store.book[?@.price < 10].title") orelse panic();
+      let cheap = JsonPath.compile("$.store.book[?@.price < 10].title") orelse panic();
       let nodes = cheap.nodes(document);
       assert(nodes.length == 1);
       assert(jsonText(nodes[0].value) == "\"Moby Dick\"");
       assert(nodes[0].path.toString() == "$['store']['book'][0]['title']");
       assert(errorOf("$.store.book[?length(@.*) > 1]") == "length() needs a value here, so a singular query at 21");
-      let moby = compileJsonPath("$.store.book[?search(@.title, '[Dd]ick')].price") orelse panic();
+      let moby = JsonPath.compile("$.store.book[?search(@.title, '[Dd]ick')].price") orelse panic();
       assert(moby.values(document).join(",") { v => jsonText(v) } == "8.99");
     }

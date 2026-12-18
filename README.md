@@ -30,22 +30,26 @@ let document = parseJson("""
 ) orelse panic();
 
 // Compile once; a bad query throws a JsonPathError, saying why and where.
-let cheap = compileJsonPath("$.store.book[?@.price < 10].title") orelse panic();
+let cheap = JsonPath.compile("$.store.book[?@.price < 10].title") orelse panic();
 for (let node of cheap.nodes(document)) {
   node.value;             // JsonString("Moby Dick")
   node.path.toString();   // "$['store']['book'][0]['title']"
 }
 
-checkJsonPath("$.store.book[?length(@.*) > 1]");
+JsonPath.check("$.store.book[?length(@.*) > 1]");
 // length() needs a value here, so a singular query at 21
 
 // match() matches a whole string, and search() any part of it.
-let moby = compileJsonPath("$.store.book[?search(@.title, '[Dd]ick')].price") orelse panic();
+let moby = JsonPath.compile("$.store.book[?search(@.title, '[Dd]ick')].price") orelse panic();
 moby.values(document);   // [JsonFloat64(8.99)]
 ```
 
 Queries that aren't valid RFC 9535 fail when they compile, with a
 message and an offset, so running a compiled query never fails.
+
+Every language calls it the same way: `JsonPath.compile(query)` and
+`JsonPath.check(query)`, as `JsonPath.Compile` in C# and
+`JsonPath::compile` in C++ and Rust.
 
 ## Development
 

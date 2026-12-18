@@ -75,7 +75,7 @@ Out of 1.0: JSON Patch, query plus update, non-RFC extensions
 - **Documents** are `std/json` trees (`JsonSyntaxTree`), as `parseJson`
   gives them. Objects keep insertion order, which is stricter than the
   RFC asks; the suite's tests accept any order where it's open.
-- **Compile once, run many:** `compileJsonPath` parses and checks;
+- **Compile once, run many:** `JsonPath.compile` parses and checks;
   each run allocates only nodes, and paths are built from parent links
   only when asked for. Singular queries in comparisons walk values
   without building nodes.
@@ -146,7 +146,10 @@ numbers against the RFC's text before anything public cites them.
 10. **Differential testing:** approve `json-p3` (npm),
     `python-jsonpath` and `jsonpath-rfc9535` (PyPI), and
     `serde_json_path` (crates.io) as test-only tools?
-11. **API names:** `compileJsonPath` and `checkJsonPath` are top-level
-    functions, since `JsonPath` is an interface (its implementation
-    holds internal types, which C# can't expose); `JsonPath.compile`,
-    as first sketched, would need static methods on an interface.
+11. **API names:** decided: class entry points. `JsonPath` is a
+    class, with static `JsonPath.compile` and `JsonPath.check`, and no
+    top-level functions. Its compiled query is a private field, so its
+    internal types stay out of the public API: Temper's export rule
+    applies only to public members. The constructor is private and
+    takes only the text, since C# makes Temper's private constructors
+    public. Host-facing globals may improve anyway with RFC 676.
