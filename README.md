@@ -51,6 +51,9 @@ Every language calls it the same way: `JsonPath.compile(query)` and
 `JsonPath.check(query)`, as `JsonPath.Compile` in C# and
 `JsonPath::compile` in C++ and Rust.
 
+A [tour](demos/README.md), `jpath`, a small `jq`-like command, uses
+Rootling from each language, with identical output.
+
 ## Development
 
 Written with Claude Code and Opus 5.5.
@@ -82,8 +85,13 @@ with the cases skipped for features not done yet:
 
     uv run scripts/cts_tests.py
 
-CI ([test.yml](.github/workflows/test.yml)) runs the tests on every
-backend, with Temper's compiler at a pinned commit.
+Run the tours, after `temper build` for their languages, and compare
+their output (see [demos](demos/README.md)):
+
+    uv run demos/run.py [LANGUAGE ...]
+
+CI ([test.yml](.github/workflows/test.yml)) runs the tests and the
+tours on every backend, with Temper's compiler at a pinned commit.
 
 ## License
 

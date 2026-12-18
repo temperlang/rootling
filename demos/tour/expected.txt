@@ -1,0 +1,111 @@
+$ jpath '$.store.book[*].title' < ../store.json
+# $.store.book[*].title
+$['store']['book'][0]['title'] = "Notes on the Analytical Engine"
+$['store']['book'][1]['title'] = "Frankenstein"
+$['store']['book'][2]['title'] = "Moby-Dick"
+$['store']['book'][3]['title'] = "Les Misérables"
+$['store']['book'][4]['title'] = "Gitanjali"
+(exit status 0)
+
+$ jpath '$..author' '$.store.book[1:3].title' '$.store.book[::-2].title' < ../store.json
+# $..author
+$['store']['book'][0]['author'] = "Ada Lovelace"
+$['store']['book'][1]['author'] = "Mary Shelley"
+$['store']['book'][2]['author'] = "Herman Melville"
+$['store']['book'][3]['author'] = "Victor Hugo"
+$['store']['book'][4]['author'] = "Rabindranath Tagore"
+# $.store.book[1:3].title
+$['store']['book'][1]['title'] = "Frankenstein"
+$['store']['book'][2]['title'] = "Moby-Dick"
+# $.store.book[::-2].title
+$['store']['book'][4]['title'] = "Gitanjali"
+$['store']['book'][2]['title'] = "Moby-Dick"
+$['store']['book'][0]['title'] = "Notes on the Analytical Engine"
+(exit status 0)
+
+$ jpath -f ../store.json '$.store.bicycle' "$.store['staff\'s picks'][*]" '$.store.toys'
+# $.store.bicycle
+$['store']['bicycle'] = {"color":"red","price":399}
+# $.store['staff\'s picks'][*]
+$['store']['staff\'s picks'][0] = 2
+$['store']['staff\'s picks'][1] = 4
+# $.store.toys
+(exit status 0)
+
+$ jpath '$..book[?@.price < 10].title' < ../store.json
+# $..book[?@.price < 10].title
+$['store']['book'][0]['title'] = "Notes on the Analytical Engine"
+$['store']['book'][2]['title'] = "Moby-Dick"
+$['store']['book'][4]['title'] = "Gitanjali"
+(exit status 0)
+
+$ jpath '$..book[?@.category == "fiction" && @.price < 10].title' '$..book[?@.isbn || @.price > 20].author' < ../store.json
+# $..book[?@.category == "fiction" && @.price < 10].title
+$['store']['book'][2]['title'] = "Moby-Dick"
+# $..book[?@.isbn || @.price > 20].author
+$['store']['book'][1]['author'] = "Mary Shelley"
+$['store']['book'][2]['author'] = "Herman Melville"
+$['store']['book'][3]['author'] = "Victor Hugo"
+(exit status 0)
+
+$ jpath '$..book[?length(@.title) > 12].title' '$..book[?count(@.*) == 5].title' < ../store.json
+# $..book[?length(@.title) > 12].title
+$['store']['book'][0]['title'] = "Notes on the Analytical Engine"
+$['store']['book'][3]['title'] = "Les Misérables"
+# $..book[?count(@.*) == 5].title
+$['store']['book'][1]['title'] = "Frankenstein"
+$['store']['book'][2]['title'] = "Moby-Dick"
+(exit status 0)
+
+$ jpath '$..book[?match(@.isbn, "978-0-14-.*")].title' '$..book[?search(@.author, "Mel|Hug")].author' < ../store.json
+# $..book[?match(@.isbn, "978-0-14-.*")].title
+$['store']['book'][1]['title'] = "Frankenstein"
+$['store']['book'][2]['title'] = "Moby-Dick"
+# $..book[?search(@.author, "Mel|Hug")].author
+$['store']['book'][2]['author'] = "Herman Melville"
+$['store']['book'][3]['author'] = "Victor Hugo"
+(exit status 0)
+
+$ jpath --values '$.store.book[?@.price > 10].price' < ../store.json
+# $.store.book[?@.price > 10].price
+12.99
+22.5
+(exit status 0)
+
+$ jpath --first '$..book[?@.category == "poetry"]' '$..book[?@.price > 100]' < ../store.json
+# $..book[?@.category == "poetry"]
+$['store']['book'][4] = {"category":"poetry","author":"Rabindranath Tagore","title":"Gitanjali","price":6}
+# $..book[?@.price > 100]
+(exit status 0)
+
+$ jpath '$.store.book[?@.price <]' '$..book[?length(@.*) > 1]' '$.store' < ../store.json
+(standard error)
+jpath: expected a query, literal, or function
+  $.store.book[?@.price <]
+                         ^
+jpath: length() needs a value here, so a singular query
+  $..book[?length(@.*) > 1]
+                  ^
+(exit status 2)
+
+$ echo '{"store": [1, 2' | jpath '$.store'
+(standard error)
+jpath: not JSON: Expected ']', but got end-of-file
+(exit status 1)
+
+$ jpath -f nope.json '$'
+(standard error)
+jpath: can't read nope.json
+(exit status 1)
+
+$ jpath -x '$'
+(standard error)
+jpath: unknown option -x
+usage: jpath [--values | --first] [-f FILE] QUERY...
+(exit status 2)
+
+$ jpath
+(standard error)
+usage: jpath [--values | --first] [-f FILE] QUERY...
+(exit status 2)
+

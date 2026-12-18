@@ -67,6 +67,9 @@ Out of 1.0: JSON Patch, query plus update, non-RFC extensions
 3. **Showcase:** JSON Pointer, typed user functions, tours in seven
    languages, benchmarks, releases, and a site page showing where
    popular libraries depart from the RFC.
+   *Tours done* (2026-12-18): `jpath`, a `jq`-like command, in all
+   seven languages, with the site's section examples beside it
+   ([demos](../demos/README.md)).
 4. **Maybe:** JSON Patch, adapters for hosts' own JSON values, and
    query plus update.
 

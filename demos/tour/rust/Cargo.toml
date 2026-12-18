@@ -1,0 +1,19 @@
+[package]
+name = "tour"
+version = "0.0.0"
+edition = "2021"
+publish = false
+# The tour, for `cargo run`.
+default-run = "tour"
+
+[dependencies]
+# Built by `temper build` at the repo's top.
+rootling = { path = "../../../temper.out/rust/rootling" }
+temper-core = { path = "../../../temper.out/rust/temper-core" }
+temper-std = { path = "../../../temper.out/rust/std" }
+
+# The site's examples, beside the tour (src/main.rs). Cargo forbids a
+# binary named `examples`.
+[[bin]]
+name = "site_examples"
+path = "src/site_examples.rs"

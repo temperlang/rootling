@@ -1,0 +1,44 @@
+{
+  "store": {
+    "name": "Rootling Books",
+    "book": [
+      {
+        "category": "reference",
+        "author": "Ada Lovelace",
+        "title": "Notes on the Analytical Engine",
+        "price": 8.95
+      },
+      {
+        "category": "fiction",
+        "author": "Mary Shelley",
+        "title": "Frankenstein",
+        "isbn": "978-0-14-143947-1",
+        "price": 12.99
+      },
+      {
+        "category": "fiction",
+        "author": "Herman Melville",
+        "title": "Moby-Dick",
+        "isbn": "978-0-14-243724-7",
+        "price": 8.99
+      },
+      {
+        "category": "fiction",
+        "author": "Victor Hugo",
+        "title": "Les Misérables",
+        "price": 22.5
+      },
+      {
+        "category": "poetry",
+        "author": "Rabindranath Tagore",
+        "title": "Gitanjali",
+        "price": 6
+      }
+    ],
+    "bicycle": {
+      "color": "red",
+      "price": 399
+    },
+    "staff's picks": [2, 4]
+  }
+}

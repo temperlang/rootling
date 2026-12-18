@@ -1,8 +1,8 @@
 name: test
 
 # Rootling's Temper tests on every backend, the JSONPath Compliance Test
-# Suite's among them, with Temper's compiler built from source at the
-# pinned TEMPEST_COMMIT.
+# Suite's among them, and the tour in each language (demos/), with
+# Temper's compiler built from source at the pinned TEMPEST_COMMIT.
 
 on:
   push:
@@ -149,3 +149,10 @@ jobs:
 
       - name: Test
         run: temper test -b ${{ matrix.backend }}
+
+      # The tour in demos/ must print the same text in every language,
+      # as must the site's examples beside it. Each language's own tools
+      # build them against the output `temper test` left in temper.out/.
+      - if: matrix.backend != 'interp'
+        name: Tour
+        run: python3 demos/run.py ${{ matrix.backend }}

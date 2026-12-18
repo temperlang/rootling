@@ -1,0 +1,102 @@
+"""A tour of Rootling, from Python: `jpath`, a small `jq`-like command
+that queries JSON with JSONPath.
+
+The same program exists for each language Rootling supports, and they
+all print the same text for the same arguments. See demos/README.md for
+how to run them.
+"""
+
+import sys
+from typing import NoReturn
+
+from rootling import JsonPath, JsonPathError
+from temper_std.json import JsonSyntaxError, JsonSyntaxTree, JsonTextProducer, parse_json
+
+USAGE = "usage: jpath [--values | --first] [-f FILE] QUERY...\n"
+
+
+def fail(message: str, status: int) -> NoReturn:
+    """Prints a mistake in how jpath was run, and exits."""
+    sys.stderr.write(f"jpath: {message}\n")
+    sys.exit(status)
+
+
+def json(value: JsonSyntaxTree) -> str:
+    """A std/json tree as JSON text."""
+    out = JsonTextProducer()
+    value.produce(out)
+    return out.to_json_string()
+
+
+def main() -> None:
+    # Options first or anywhere: a query always starts with `$`.
+    mode = "nodes"
+    file = None
+    texts = []
+    args = sys.argv[1:]
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        if arg in ("--values", "--first"):
+            mode = arg[2:]
+        elif arg == "-f" and i + 1 < len(args):
+            i += 1
+            file = args[i]
+        elif arg.startswith("-"):
+            sys.stderr.write(f"jpath: unknown option {arg}\n{USAGE}")
+            sys.exit(2)
+        else:
+            texts.append(arg)
+        i += 1
+    if not texts:
+        sys.stderr.write(USAGE)
+        sys.exit(2)
+
+    # snippet: compile
+    # Compile every query first, so a mistake costs no output. Each error
+    # says why and where, in code points from the query's start.
+    queries = []
+    invalid = False
+    for text in texts:
+        try:
+            queries.append(JsonPath.compile(text))
+        except JsonPathError as error:
+            sys.stderr.write(f"jpath: {error.message}\n  {text}\n  {' ' * error.offset}^\n")
+            invalid = True
+    if invalid:
+        sys.exit(2)
+    # end snippet
+
+    try:
+        if file is None:
+            source = sys.stdin.buffer.read().decode("utf-8")
+        else:
+            with open(file, encoding="utf-8") as f:
+                source = f.read()
+    except OSError:
+        fail(f"can't read {file}", 1)
+    try:
+        document = parse_json(source)
+    except JsonSyntaxError as error:
+        fail(f"not JSON: {error.problem}", 1)
+
+    # snippet: run
+    # Run each query on the document: every node with its normalized path,
+    # only the values, or only the first node.
+    for query in queries:
+        print(f"# {query.text}")
+        if mode == "values":
+            for value in query.values(document):
+                print(json(value))
+        elif mode == "first":
+            node = query.first(document)
+            if node is not None:
+                print(f"{node.path} = {json(node.value)}")
+        else:
+            for node in query.nodes(document):
+                print(f"{node.path} = {json(node.value)}")
+    # end snippet
+
+
+if __name__ == "__main__":
+    main()
