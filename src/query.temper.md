@@ -5,36 +5,35 @@ Documents are `std/json` trees, as `parseJson` gives them.
 
     let { JsonSyntaxTree } = import("std/json");
 
-`compileJsonPath` compiles a query, or throws when it isn't a valid
-RFC 9535 query: not well-formed, or not well-typed (RFC 9535 §2.1).
-Every check happens here, so running a compiled query never fails.
+`compileJsonPath` compiles a query, or throws a `JsonPathError` when
+it isn't a valid RFC 9535 query: not well-formed, or not well-typed
+(RFC 9535 §2.1). Every check happens here, so running a compiled query
+never fails.
 
-    export let compileJsonPath(query: String): JsonPath throws Bubble {
-      let parser = new Parser(query, standardFunctions);
-      new CompiledQuery(query, parser.parseQuery())
+    export let compileJsonPath(query: String): JsonPath throws JsonPathError {
+      new CompiledQuery(query, try new Parser(query, standardFunctions).parseQuery())
     }
 
-`checkJsonPath` says why a query isn't valid, or gives null when it
-is. The error's offset counts code points from the query's start, so
-it's the same in every language.
+`checkJsonPath` gives the error compiling would throw, or null when
+the query is valid.
 
     export let checkJsonPath(query: String): JsonPathError? {
-      let parser = new Parser(query, standardFunctions);
       do {
-        parser.parseQuery();
+        compileJsonPath(query);
         null
-      } orelse new JsonPathError(parser.message, parser.errorAt)
+      } catch (e) { e }
     }
 
-    export class JsonPathError {
-      public message: String;
-      public offset: Int;
+Rootling's errors share one root, `RootlingError`. A `JsonPathError`
+says why a query isn't valid, and where: its offset counts code points
+from the query's start, so it's the same in every language.
 
-      public constructor(message: String, offset: Int) {
-        this.message = message;
-        this.offset = offset;
-      }
+    export sealed interface RootlingError extends Error {}
 
+    export class JsonPathError(
+      public message: String,
+      public offset: Int,
+    ) extends RootlingError {
       public toString(): String { "${message} at ${offset.toString()}" }
     }
 

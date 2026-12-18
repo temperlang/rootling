@@ -47,9 +47,11 @@ text, then the paths.
       assert(checkJsonPath("$.a[*]") == null);
     }
 
-    test("compiling a bad query bubbles") {
-      let failed = do { compileJsonPath("$["); false } orelse true;
-      assert(failed);
+    test("compiling a bad query throws") {
+      let offset = do { compileJsonPath("$.a["); -1 } catch (e) { e.offset };
+      assert(offset == 4);
+      let message = do { compileJsonPath("$.a["); "" } catch (e) { e.message };
+      assert(message == "unexpected end of query");
     }
 
 ## Errors
@@ -141,13 +143,38 @@ sees only the last of each name, everywhere.
       assert(pathsOf("$[?length(@) == 2]", "[\"\u{1F600}\u{E9}\", \"ab\", \"abc\"]") == "$[0] $[1]");
     }
 
-`match` and `search` compile and are type-checked, but match nothing
-until an I-Regexp engine comes (see [functions](functions.temper.md)).
+`match` and `search` take I-Regexps (RFC 9485): `match` must match the
+whole string, `search` any substring. `.` is any code point but `\n`
+and `\r`, so an astral character is one, and `^` and `$` are ordinary
+characters.
 
-    test("match and search wait for an I-Regexp engine") {
-      assert(checkJsonPath("$[?match(@, 'a')]") == null);
-      assert(checkJsonPath("$[?search(@, 'a') == true]") != null);
-      assert(run("$[?search(@, 'a')]", "[\"a\"]") == "[] ");
+    test("match is whole, search is anywhere") {
+      let texts = "[\"abc\", \"xabc\", \"abcx\", \"a\\nc\", \"ab\"]";
+      assert(pathsOf("$[?match(@, 'a.c')]", texts) == "$[0]");
+      assert(pathsOf("$[?search(@, 'a.c')]", texts) == "$[0] $[1] $[2]");
+      assert(pathsOf("$[?match(@, 'ab')]", "[\"ab\\n\", \"ab\"]") == "$[1]");
+      assert(pathsOf("$[?match(@, '.')]", "[\"\u{1F600}\", \"\\r\", \"\\n\", \"\u{2028}\", \"\u{E9}\"]") == "$[0] $[3] $[4]");
+      assert(pathsOf("$[?search(@, '^a|c$')]", "[\"^a\", \"c$\", \"ac\"]") == "$[0] $[1]");
+      assert(pathsOf("$[?match(@, '[a-c\\\\]]+x?')]", "[\"ab]c\", \"abx\", \"abd\", \"\"]") == "$[0] $[1]");
+    }
+
+A pattern that isn't an I-Regexp, from the query or the document,
+gives false, not an error: RFC 9535 only asks for false. So does one
+past the size cap, and, for now, a Unicode category like `\p{Lu}`,
+which the dialect rejects until `std/regex` has categories.
+
+    test("bad patterns give false") {
+      assert(checkJsonPath("$[?match(@, '[')]") == null);
+      assert(pathsOf("$[?match(@, 'a{2,1}')]", "[\"aa\"]") == "");
+      assert(pathsOf("$[?!match(@, 'a{2,1}')]", "[\"aa\"]") == "$[0]");
+      assert(pathsOf("$[?search(@, '\\\\d')]", "[\"1\", \"\\\\d\"]") == "");
+      assert(pathsOf("$[?search(@, 'a{1001}')]", "[\"a\"]") == "");
+      assert(pathsOf("$[?match(@, 'a{0,1000}')]", "[\"aaa\", \"b\"]") == "$[0]");
+      assert(pathsOf("$[?match(@, '\\\\p{Lu}')]", "[\"A\", \"a\"]") == "");
+      assert(pathsOf("$[?match(@, null)]", "[\"a\"]") == "");
+      let fromDocument = "{\"p\": [\"a+\", \"(\", \"b\", 1], \"t\": \"aa\"}";
+      assert(pathsOf("$.p[?match($.t, @)]", fromDocument) == "$['p'][0]");
+      assert(pathsOf("$.p[?search('xbx', @)]", fromDocument) == "$['p'][2]");
     }
 
 ## The README's example
@@ -163,4 +190,6 @@ until an I-Regexp engine comes (see [functions](functions.temper.md)).
       assert(jsonText(nodes[0].value) == "\"Moby Dick\"");
       assert(nodes[0].path.toString() == "$['store']['book'][0]['title']");
       assert(errorOf("$.store.book[?length(@.*) > 1]") == "length() needs a value here, so a singular query at 21");
+      let moby = compileJsonPath("$.store.book[?search(@.title, '[Dd]ick')].price") orelse panic();
+      assert(moby.values(document).join(",") { v => jsonText(v) } == "8.99");
     }

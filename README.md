@@ -9,10 +9,11 @@ Suite](https://github.com/jsonpath-standard/jsonpath-compliance-test-suite).
 Filters are parsed and checked, never evaluated as code.
 
 **Status: early.** The whole RFC grammar, every selector, filters,
-`length`, `count`, and `value`, and normalized paths work, passing
-690 of the suite's 753 cases on every backend. `match` and `search`
-compile and are type-checked, but don't match yet; the suite's 63
-cases that need them are skipped. See [docs/plan.md](docs/plan.md).
+all five functions, and normalized paths work, passing 749 of the
+suite's 753 cases on every backend. `match` and `search` take
+I-Regexps (RFC 9485), but not yet Unicode categories like `\p{Lu}`,
+which give false; the suite's 4 cases that need them are skipped. See
+[docs/plan.md](docs/plan.md).
 Rootling stays beta until Temper's translations reach 1.0, and the API
 may change.
 
@@ -28,7 +29,7 @@ let document = parseJson("""
   "                    {"title": "Ulysses", "price": 21}]}}
 ) orelse panic();
 
-// Compile once; a bad query throws, and checkJsonPath says why.
+// Compile once; a bad query throws a JsonPathError, saying why and where.
 let cheap = compileJsonPath("$.store.book[?@.price < 10].title") orelse panic();
 for (let node of cheap.nodes(document)) {
   node.value;             // JsonString("Moby Dick")
@@ -37,6 +38,10 @@ for (let node of cheap.nodes(document)) {
 
 checkJsonPath("$.store.book[?length(@.*) > 1]");
 // length() needs a value here, so a singular query at 21
+
+// match() matches a whole string, and search() any part of it.
+let moby = compileJsonPath("$.store.book[?search(@.title, '[Dd]ick')].price") orelse panic();
+moby.values(document);   // [JsonFloat64(8.99)]
 ```
 
 Queries that aren't valid RFC 9535 fail when they compile, with a
@@ -60,7 +65,12 @@ the API and normalized paths, `parse.temper.md` the parser and type
 checks, `select.temper.md` segments and selectors, `filter.temper.md`
 filter expressions, `compare.temper.md` comparisons, and
 `functions.temper.md` the functions. `query-tests.temper.md` has
-Rootling's own tests.
+Rootling's own tests. `regex/` holds the Temper regex parser's
+I-Regexp dialect, copied, which `match` and `search` use; see
+[its README](src/regex/README.md), and check the copy against its
+source with:
+
+    uv run scripts/check_regex_copy.py
 
 The suite is vendored in `tests/cts/` (see NOTICE), and
 `scripts/cts_tests.py` generates `src/cts-tests.temper.md` from it,

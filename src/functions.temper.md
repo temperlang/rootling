@@ -6,6 +6,8 @@ compile: a value (ValueType), true or false (LogicalType), or a list of
 nodes (NodesType).
 
     let { JsonSyntaxTree, JsonString, JsonArray, JsonObject, JsonInt32 } = import("std/json");
+    let { Regex, entire } = import("std/regex");
+    let { parseIRegexp } = import("./regex/iregexp");
 
     let valueType = 0;
     let logicalType = 1;
@@ -36,13 +38,19 @@ interface.
       public get parameters(): List<Int>;
       public get result(): Int;
       public call(arguments: List<FunctionArg>): FunctionArg;
+
+The function for one call, given its arguments that are literals, and
+null for the others, so it can do work once when the query compiles,
+as `match` and `search` compile a literal pattern.
+
+      public forCall(literals: List<JsonSyntaxTree?>): PathFunction { this }
     }
 
     let standardFunctions: List<PathFunction> = [
       new LengthFunction(),
       new CountFunction(),
-      new MatchFunction(unavailableIRegexp, true),
-      new MatchFunction(unavailableIRegexp, false),
+      new MatchFunction(true),
+      new MatchFunction(false),
       new ValueFunction(),
     ];
 
@@ -121,37 +129,61 @@ exactly one (§2.4.8).
 `match(string, pattern)` is true when the whole string matches the
 pattern, and `search(string, pattern)` when some substring does
 (§2.4.6, §2.4.7). Patterns are I-Regexps (RFC 9485); anything not a
-string, or a pattern that isn't an I-Regexp, gives false.
+string, or a pattern that isn't an I-Regexp, gives false, as the RFC
+says, not an error.
 
-Matching goes through `IRegexp`, so the engine can be swapped. The
-plan: an I-Regexp dialect for the Temper regex parser, matched through
-`std/regex`. Until then `unavailableIRegexp` matches nothing, so
-queries using `match` and `search` compile and are type-checked, but
-their filters are false; the compliance suite's cases that need them
-are skipped (see [the suite's tests](cts-tests.temper.md)).
+I-Regexps are parsed by the I-Regexp dialect of the Temper regex
+parser, copied into [`regex/`](regex/README.md), and matched by
+`std/regex`. The dialect rejects Unicode categories (`\p{..}` and
+`\P{..}`) until `std/regex` has them, so patterns using them give false
+for now.
 
-    interface IRegexp {
-      /** Whether `pattern` matches all of `text` (`whole`) or some of it. */
-      public matches(pattern: String, text: String, whole: Boolean): Boolean;
-    }
-
-    class UnavailableIRegexp extends IRegexp {
-      public matches(pattern: String, text: String, whole: Boolean): Boolean { false }
-    }
-
-    let unavailableIRegexp: IRegexp = new UnavailableIRegexp();
-
-    class MatchFunction(private engine: IRegexp, private whole: Boolean) extends PathFunction {
+    class MatchFunction(private whole: Boolean) extends PathFunction {
       public get name(): String { if (whole) { "match" } else { "search" } }
       public get parameters(): List<Int> { [valueType, valueType] }
       public get result(): Int { logicalType }
 
       public call(arguments: List<FunctionArg>): FunctionArg {
-        let text = (arguments[0] as ValueArg orelse panic()).value;
-        let pattern = (arguments[1] as ValueArg orelse panic()).value;
-        new LogicalArg(
-          text is JsonString && pattern is JsonString &&
-            engine.matches((pattern as JsonString orelse panic()).content, (text as JsonString orelse panic()).content, whole)
-        )
+        let pattern = valueOf(arguments[1]);
+        let regex = if (pattern is JsonString) { iRegexp(pattern.content, whole) } else { null };
+        new LogicalArg(matchesText(regex, valueOf(arguments[0])))
       }
+
+A literal pattern, the usual case, compiles once, with the query.
+
+      public forCall(literals: List<JsonSyntaxTree?>): PathFunction {
+        let pattern = literals[1];
+        if (pattern is JsonString) {
+          new LiteralMatchFunction(this, iRegexp(pattern.content, whole))
+        } else {
+          this
+        }
+      }
+    }
+
+    class LiteralMatchFunction(private general: PathFunction, private regex: Regex?) extends PathFunction {
+      public get name(): String { general.name }
+      public get parameters(): List<Int> { general.parameters }
+      public get result(): Int { general.result }
+
+      public call(arguments: List<FunctionArg>): FunctionArg {
+        new LogicalArg(matchesText(regex, valueOf(arguments[0])))
+      }
+    }
+
+The regex for an I-Regexp, matching the whole text or anywhere in it,
+or null if the pattern isn't one.
+
+    let iRegexp(pattern: String, whole: Boolean): Regex? {
+      let node = parseIRegexp(pattern) orelse null;
+      if (node == null) { return null; }
+      (if (whole) { entire(node) } else { node }).compiled()
+    }
+
+    let matchesText(regex: Regex?, text: JsonSyntaxTree?): Boolean {
+      regex != null && text is JsonString && regex.found(text.content)
+    }
+
+    let valueOf(argument: FunctionArg): JsonSyntaxTree? {
+      (argument as ValueArg orelse panic()).value
     }

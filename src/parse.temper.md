@@ -3,8 +3,8 @@
 The parser follows RFC 9535's grammar (its ABNF, collected in §A)
 closely, by recursive descent over the query's code points, and checks
 well-typedness (§2.4.3) as it goes, so a query that compiles is valid.
-On the first error it records a message and the offset, in code
-points, and bubbles.
+It throws a `JsonPathError` at the first error, with a message and the
+offset, in code points.
 
     let {
       JsonSyntaxTree, JsonString, JsonBoolean, JsonNull,
@@ -20,8 +20,6 @@ I-JSON's exact integers, which index and slice bounds must be within
       private codePoints: List<Int>;
       private functions: List<PathFunction>;
       private var pos: Int;
-      public var message: String;
-      public var errorAt: Int;
 
       public constructor(query: String, functions: List<PathFunction>) {
         let codePoints = new ListBuilder<Int>();
@@ -29,14 +27,12 @@ I-JSON's exact integers, which index and slice bounds must be within
         this.codePoints = codePoints.toList();
         this.functions = functions;
         this.pos = 0;
-        this.message = "";
-        this.errorAt = 0;
       }
 
-      private fail(message: String, at: Int): Void throws Bubble {
-        this.message = message;
-        this.errorAt = at;
-        bubble();
+The error at `at`, for `throw fail(...)`.
+
+      private fail(message: String, at: Int): JsonPathError {
+        new JsonPathError(message, at)
       }
 
       private peek(): Int { codePoints.getOr(pos, -1) }
@@ -47,8 +43,8 @@ I-JSON's exact integers, which index and slice bounds must be within
         while (isBlank(peek())) { pos += 1; }
       }
 
-      private expect(c: Int, what: String): Void throws Bubble {
-        if (peek() != c) { fail("expected ${what}", pos); }
+      private expect(c: Int, what: String): Void throws JsonPathError {
+        if (peek() != c) { throw fail("expected ${what}", pos); }
         pos += 1;
       }
 
@@ -57,11 +53,11 @@ I-JSON's exact integers, which index and slice bounds must be within
 `jsonpath-query = root-identifier segments`, with nothing around it,
 not even blanks.
 
-      public parseQuery(): PathQuery throws Bubble {
-        if (peek() != char'$') { fail("expected $ to start the query", pos); }
+      public parseQuery(): PathQuery throws JsonPathError {
+        if (peek() != char'$') { throw fail("expected $ to start the query", pos); }
         pos += 1;
-        let query = parseSegments(true);
-        if (pos < codePoints.length) { fail(unexpected(), pos); }
+        let query = try parseSegments(true);
+        if (pos < codePoints.length) { throw fail(unexpected(), pos); }
         query
       }
 
@@ -77,26 +73,26 @@ not even blanks.
 `segments = *(S segment)`: blanks are allowed before each segment, but
 blanks not followed by one belong to whatever comes next.
 
-      private parseSegments(absolute: Boolean): PathQuery throws Bubble {
+      private parseSegments(absolute: Boolean): PathQuery throws JsonPathError {
         let segments = new ListBuilder<Segment>();
         while (true) {
           let before = pos;
           skipBlanks();
           let c = peek();
           if (c == char'[') {
-            segments.add(parseBracketed(false));
+            segments.add(try parseBracketed(false));
           } else if (c == char'.' && peekAt(1) == char'.') {
             pos += 2;
             let d = peek();
             if (d == char'[') {
-              segments.add(parseBracketed(true));
+              segments.add(try parseBracketed(true));
             } else if (d == char'*') {
               pos += 1;
               segments.add(new Segment(true, [new WildcardSelector()], false));
             } else if (isNameFirst(d)) {
               segments.add(new Segment(true, [new NameSelector(parseShorthand())], false));
             } else {
-              fail("expected a name, *, or [ after ..", pos);
+              throw fail("expected a name, *, or [ after ..", pos);
             }
           } else if (c == char'.') {
             pos += 1;
@@ -107,7 +103,7 @@ blanks not followed by one belong to whatever comes next.
             } else if (isNameFirst(d)) {
               segments.add(new Segment(false, [new NameSelector(parseShorthand())], true));
             } else {
-              fail("expected a name or * after .", pos);
+              throw fail("expected a name or * after .", pos);
             }
           } else {
             pos = before;
@@ -130,24 +126,24 @@ blanks not followed by one belong to whatever comes next.
 `bracketed-selection = "[" S selector *(S "," S selector) S "]"`. It's
 singular when it's one name or index with no blanks inside.
 
-      private parseBracketed(descendant: Boolean): Segment throws Bubble {
+      private parseBracketed(descendant: Boolean): Segment throws JsonPathError {
         let open = pos;
         pos += 1;
         let selectors = new ListBuilder<Selector>();
         skipBlanks();
-        selectors.add(parseSelector());
+        selectors.add(try parseSelector());
         while (true) {
           skipBlanks();
           if (peek() == char',') {
             pos += 1;
             skipBlanks();
-            selectors.add(parseSelector());
+            selectors.add(try parseSelector());
           } else {
             break;
           }
         }
         if (peek() != char']') {
-          fail(if (peek() < 0) { "expected ] to close the [ at ${open.toString()}" } else { "expected , or ]" }, pos);
+          throw fail(if (peek() < 0) { "expected ] to close the [ at ${open.toString()}" } else { "expected , or ]" }, pos);
         }
         pos += 1;
         let only = selectors.length == 1 && (selectors[0] is NameSelector || selectors[0] is IndexSelector);
@@ -161,23 +157,22 @@ singular segment from one with blanks.
 
       private var selectorWidth: Int = 0;
 
-      private parseSelector(): Selector throws Bubble {
+      private parseSelector(): Selector throws JsonPathError {
         let start = pos;
         let c = peek();
         let selector = if (c == char'\'' || c == char'"') {
-          new NameSelector(parseString())
+          new NameSelector(try parseString())
         } else if (c == char'*') {
           pos += 1;
           new WildcardSelector()
         } else if (c == char'?') {
           pos += 1;
           skipBlanks();
-          new FilterSelector(toLogical(parseOr()))
+          new FilterSelector(try toLogical(try parseOr()))
         } else if (c == char':' || c == char'-' || isDigit(c)) {
-          parseIndexOrSlice()
+          try parseIndexOrSlice()
         } else {
-          fail(if (c < 0) { "unexpected end of query" } else { "expected a selector" }, pos);
-          bubble()
+          throw fail(if (c < 0) { "unexpected end of query" } else { "expected a selector" }, pos);
         };
         selectorWidth = pos - start;
         selector
@@ -186,22 +181,22 @@ singular segment from one with blanks.
 `slice-selector = [start S] ":" S [end S] [":" [S step]]`, and an
 index is a lone `int`.
 
-      private parseIndexOrSlice(): Selector throws Bubble {
-        let start = parseOptionalInt();
+      private parseIndexOrSlice(): Selector throws JsonPathError {
+        let start = try parseOptionalInt();
         skipBlanks();
         if (peek() != char':') {
-          if (start == null) { fail("expected a selector", pos); }
+          if (start == null) { throw fail("expected a selector", pos); }
           return new IndexSelector(start as Int64 orelse panic());
         }
         pos += 1;
         skipBlanks();
-        let end = parseOptionalInt();
+        let end = try parseOptionalInt();
         skipBlanks();
         var step: Int64 = 1i64;
         if (peek() == char':') {
           pos += 1;
           skipBlanks();
-          step = parseOptionalInt() ?? 1i64;
+          step = try parseOptionalInt() ?? 1i64;
         }
         new SliceSelector(start, end, step)
       }
@@ -209,22 +204,22 @@ index is a lone `int`.
 `int = "0" / (["-"] DIGIT1 *DIGIT)`, within ±(2^53 − 1); no `-0`, no
 leading zeros.
 
-      private parseOptionalInt(): Int64? throws Bubble {
+      private parseOptionalInt(): Int64? throws JsonPathError {
         let c = peek();
         if (c != char'-' && !isDigit(c)) { return null; }
         let start = pos;
         let negative = c == char'-';
         if (negative) { pos += 1; }
         let first = peek();
-        if (!isDigit(first)) { fail("expected a digit", pos); }
+        if (!isDigit(first)) { throw fail("expected a digit", pos); }
         if (first == char'0' && (negative || isDigit(peekAt(1)))) {
-          fail(if (negative) { "-0 isn't an integer here" } else { "leading zeros aren't allowed" }, start);
+          throw fail(if (negative) { "-0 isn't an integer here" } else { "leading zeros aren't allowed" }, start);
         }
         var value = 0i64;
         while (isDigit(peek())) {
           value = value * 10i64 + (peek() - char'0').toInt64();
           if (value > maxExactInteger) {
-            fail("integer out of range: beyond ±(2^53 − 1)", start);
+            throw fail("integer out of range: beyond ±(2^53 − 1)", start);
           }
           pos += 1;
         }
@@ -237,16 +232,16 @@ leading zeros.
 `\'` in single quotes. Control characters must be escaped, and
 `\u` escapes must not leave a surrogate unpaired.
 
-      private parseString(): String throws Bubble {
+      private parseString(): String throws JsonPathError {
         let quote = peek();
         let open = pos;
         pos += 1;
         let out = new StringBuilder();
         while (true) {
           let c = peek();
-          if (c < 0) { fail("unclosed string", open); }
+          if (c < 0) { throw fail("unclosed string", open); }
           if (c == quote) { break; }
-          if (c < 0x20) { fail("control characters must be escaped in strings", pos); }
+          if (c < 0x20) { throw fail("control characters must be escaped in strings", pos); }
           if (c == char'\\') {
             let escapeAt = pos;
             pos += 1;
@@ -257,22 +252,22 @@ leading zeros.
               out.appendCodePoint(simple) orelse panic();
             } else if (e == char'u') {
               pos += 1;
-              let unit = parseHex4(escapeAt);
+              let unit = try parseHex4(escapeAt);
               if (0xDC00 <= unit && unit <= 0xDFFF) {
-                fail("unpaired surrogate in \\u escape", escapeAt);
+                throw fail("unpaired surrogate in \\u escape", escapeAt);
               } else if (0xD800 <= unit && unit <= 0xDBFF) {
                 if (peek() != char'\\' || peekAt(1) != char'u') {
-                  fail("unpaired surrogate in \\u escape", escapeAt);
+                  throw fail("unpaired surrogate in \\u escape", escapeAt);
                 }
                 pos += 2;
-                let low = parseHex4(escapeAt);
-                if (low < 0xDC00 || low > 0xDFFF) { fail("unpaired surrogate in \\u escape", escapeAt); }
+                let low = try parseHex4(escapeAt);
+                if (low < 0xDC00 || low > 0xDFFF) { throw fail("unpaired surrogate in \\u escape", escapeAt); }
                 out.appendCodePoint(0x10000 + (unit - 0xD800) * 0x400 + (low - 0xDC00)) orelse panic();
               } else {
                 out.appendCodePoint(unit) orelse panic();
               }
             } else {
-              fail("invalid escape", escapeAt);
+              throw fail("invalid escape", escapeAt);
             }
           } else {
             out.appendCodePoint(c) orelse panic();
@@ -283,11 +278,11 @@ leading zeros.
         out.toString()
       }
 
-      private parseHex4(escapeAt: Int): Int throws Bubble {
+      private parseHex4(escapeAt: Int): Int throws JsonPathError {
         var value = 0;
         for (var k = 0; k < 4; k += 1) {
           let digit = hexValue(peek());
-          if (digit < 0) { fail("expected 4 hex digits in \\u escape", escapeAt); }
+          if (digit < 0) { throw fail("expected 4 hex digits in \\u escape", escapeAt); }
           value = value * 16 + digit;
           pos += 1;
         }
@@ -302,16 +297,16 @@ tests. Operands come back as `Operand`s, not yet typed, since what a
 query or function call may be depends on where it's used: a test, a
 side of a comparison, or a function's argument.
 
-      private parseOr(): Operand throws Bubble {
-        var left = parseAnd();
+      private parseOr(): Operand throws JsonPathError {
+        var left = try parseAnd();
         while (true) {
           let before = pos;
           skipBlanks();
           if (peek() == char'|' && peekAt(1) == char'|') {
             pos += 2;
             skipBlanks();
-            let right = parseAnd();
-            left = new LogicalOperand(left.at, new OrExpr(toLogical(left), toLogical(right)));
+            let right = try parseAnd();
+            left = new LogicalOperand(left.at, new OrExpr(try toLogical(left), try toLogical(right)));
           } else {
             pos = before;
             break;
@@ -320,16 +315,16 @@ side of a comparison, or a function's argument.
         left
       }
 
-      private parseAnd(): Operand throws Bubble {
-        var left = parseBasic();
+      private parseAnd(): Operand throws JsonPathError {
+        var left = try parseBasic();
         while (true) {
           let before = pos;
           skipBlanks();
           if (peek() == char'&' && peekAt(1) == char'&') {
             pos += 2;
             skipBlanks();
-            let right = parseBasic();
-            left = new LogicalOperand(left.at, new AndExpr(toLogical(left), toLogical(right)));
+            let right = try parseBasic();
+            left = new LogicalOperand(left.at, new AndExpr(try toLogical(left), try toLogical(right)));
           } else {
             pos = before;
             break;
@@ -342,22 +337,22 @@ side of a comparison, or a function's argument.
 `test-expr = [logical-not-op S] (filter-query / function-expr)`, and
 `comparison-expr = comparable S comparison-op S comparable`.
 
-      private parseBasic(): Operand throws Bubble {
+      private parseBasic(): Operand throws JsonPathError {
         let at = pos;
         if (peek() == char'!') {
           pos += 1;
           skipBlanks();
           if (peek() == char'(') {
-            return new LogicalOperand(at, new NotExpr(parseParen()));
+            return new LogicalOperand(at, new NotExpr(try parseParen()));
           }
-          let operand = parsePrimary();
-          if (operand is LiteralOperand) { fail("! needs a query, a function, or parentheses", operand.at); }
-          return new LogicalOperand(at, new NotExpr(toLogical(operand)));
+          let operand = try parsePrimary();
+          if (operand is LiteralOperand) { throw fail("! needs a query, a function, or parentheses", operand.at); }
+          return new LogicalOperand(at, new NotExpr(try toLogical(operand)));
         }
         if (peek() == char'(') {
-          return new LogicalOperand(at, parseParen());
+          return new LogicalOperand(at, try parseParen());
         }
-        let left = parsePrimary();
+        let left = try parsePrimary();
         let before = pos;
         skipBlanks();
         let op = parseComparisonOp();
@@ -366,18 +361,18 @@ side of a comparison, or a function's argument.
           return left;
         }
         skipBlanks();
-        let right = parsePrimary();
-        new LogicalOperand(at, new CompareExpr(op, toComparable(left), toComparable(right)))
+        let right = try parsePrimary();
+        new LogicalOperand(at, new CompareExpr(op, try toComparable(left), try toComparable(right)))
       }
 
-      private parseParen(): LogicalExpr throws Bubble {
+      private parseParen(): LogicalExpr throws JsonPathError {
         let open = pos;
         pos += 1;
         skipBlanks();
-        let inner = toLogical(parseOr());
+        let inner = try toLogical(try parseOr());
         skipBlanks();
         if (peek() != char')') {
-          fail(if (peek() < 0) { "expected ) to close the ( at ${open.toString()}" } else { "expected )" }, pos);
+          throw fail(if (peek() < 0) { "expected ) to close the ( at ${open.toString()}" } else { "expected )" }, pos);
         }
         pos += 1;
         inner
@@ -403,21 +398,21 @@ side of a comparison, or a function's argument.
 
 A primary is a literal, a query, or a function call.
 
-      private parsePrimary(): Operand throws Bubble {
+      private parsePrimary(): Operand throws JsonPathError {
         let at = pos;
         let c = peek();
         if (c == char'@' || c == char'$') {
           pos += 1;
-          new QueryOperand(at, parseSegments(c == char'$'))
+          new QueryOperand(at, try parseSegments(c == char'$'))
         } else if (c == char'\'' || c == char'"') {
-          new LiteralOperand(at, new JsonString(parseString()))
+          new LiteralOperand(at, new JsonString(try parseString()))
         } else if (c == char'-' || isDigit(c)) {
-          new LiteralOperand(at, parseNumber())
+          new LiteralOperand(at, try parseNumber())
         } else if (isLowerAlpha(c)) {
           while (isFunctionNameChar(peek())) { pos += 1; }
           let name = stringOf(at, pos);
           if (peek() == char'(') {
-            new CallOperand(at, parseCall(name, at))
+            new CallOperand(at, try parseCall(name, at))
           } else if (name == "true") {
             new LiteralOperand(at, new JsonBoolean(true))
           } else if (name == "false") {
@@ -425,12 +420,10 @@ A primary is a literal, a query, or a function call.
           } else if (name == "null") {
             new LiteralOperand(at, new JsonNull())
           } else {
-            fail("unknown name ${name}; literals are true, false, and null, and functions need ()", at);
-            bubble()
+            throw fail("unknown name ${name}; literals are true, false, and null, and functions need ()", at);
           }
         } else {
-          fail(if (c < 0) { "unexpected end of query" } else { "expected a query, literal, or function" }, pos);
-          bubble()
+          throw fail(if (c < 0) { "unexpected end of query" } else { "expected a query, literal, or function" }, pos);
         }
       }
 
@@ -438,14 +431,14 @@ A primary is a literal, a query, or a function call.
 stay integers; others are doubles, or text when too large for one, as
 `std/json` reads numbers.
 
-      private parseNumber(): JsonSyntaxTree throws Bubble {
+      private parseNumber(): JsonSyntaxTree throws JsonPathError {
         let start = pos;
         if (peek() == char'-') { pos += 1; }
         let first = peek();
-        if (!isDigit(first)) { fail("expected a digit", pos); }
+        if (!isDigit(first)) { throw fail("expected a digit", pos); }
         pos += 1;
         if (first == char'0') {
-          if (isDigit(peek())) { fail("leading zeros aren't allowed", start); }
+          if (isDigit(peek())) { throw fail("leading zeros aren't allowed", start); }
         } else {
           while (isDigit(peek())) { pos += 1; }
         }
@@ -453,14 +446,14 @@ stay integers; others are doubles, or text when too large for one, as
         if (peek() == char'.') {
           integer = false;
           pos += 1;
-          if (!isDigit(peek())) { fail("expected a digit after .", pos); }
+          if (!isDigit(peek())) { throw fail("expected a digit after .", pos); }
           while (isDigit(peek())) { pos += 1; }
         }
         if (peek() == char'e' || peek() == char'E') {
           integer = false;
           pos += 1;
           if (peek() == char'+' || peek() == char'-') { pos += 1; }
-          if (!isDigit(peek())) { fail("expected a digit in the exponent", pos); }
+          if (!isDigit(peek())) { throw fail("expected a digit in the exponent", pos); }
           while (isDigit(peek())) { pos += 1; }
         }
         let text = stringOf(start, pos);
@@ -489,41 +482,44 @@ stay integers; others are doubles, or text when too large for one, as
 function-argument)] S ")"`. The function must exist, and take as many
 arguments as given, each of its parameter's type.
 
-      private parseCall(name: String, at: Int): FunctionCall throws Bubble {
+      private parseCall(name: String, at: Int): FunctionCall throws JsonPathError {
         var function: PathFunction? = null;
         for (let f of functions) {
           if (f.name == name) { function = f; }
         }
-        if (function == null) { fail("unknown function ${name}", at); }
+        if (function == null) { throw fail("unknown function ${name}", at); }
         let f = function as PathFunction orelse panic();
         pos += 1;
         skipBlanks();
         let operands = new ListBuilder<Operand>();
         if (peek() != char')') {
-          operands.add(parseOr());
+          operands.add(try parseOr());
           while (true) {
             skipBlanks();
             if (peek() != char',') { break; }
             pos += 1;
             skipBlanks();
-            operands.add(parseOr());
+            operands.add(try parseOr());
           }
           skipBlanks();
         }
         if (peek() != char')') {
-          fail(if (peek() < 0) { "expected ) to close ${name}(" } else { "expected , or )" }, pos);
+          throw fail(if (peek() < 0) { "expected ) to close ${name}(" } else { "expected , or )" }, pos);
         }
         pos += 1;
         let parameters = f.parameters;
         if (operands.length != parameters.length) {
           let n = parameters.length;
-          fail("${name}() takes ${n.toString()} argument${if (n == 1) { "" } else { "s" }}, not ${operands.length.toString()}", at);
+          throw fail("${name}() takes ${n.toString()} argument${if (n == 1) { "" } else { "s" }}, not ${operands.length.toString()}", at);
         }
         let arguments = new ListBuilder<ArgumentExpr>();
+        let literals = new ListBuilder<JsonSyntaxTree?>();
         for (var i = 0; i < operands.length; i += 1) {
-          arguments.add(toArgument(operands[i], parameters[i], name));
+          let operand = operands[i];
+          arguments.add(try toArgument(operand, parameters[i], name));
+          literals.add(if (operand is LiteralOperand) { operand.value } else { null });
         }
-        new FunctionCall(f, arguments.toList())
+        new FunctionCall(f.forCall(literals.toList()), arguments.toList())
       }
 
 ## Types
@@ -533,64 +529,61 @@ logical expression, or a function giving a logical value or nodes; a
 comparison takes a literal, a singular query, or a function giving a
 value; and a function's argument depends on its parameter's type.
 
-      private toLogical(operand: Operand): LogicalExpr throws Bubble {
+      private toLogical(operand: Operand): LogicalExpr throws JsonPathError {
         when (operand) {
           is LogicalOperand -> operand.expr;
           is QueryOperand -> new ExistsExpr(operand.query);
           is CallOperand -> do {
             if (operand.call.function.result == valueType) {
-              fail("${operand.call.function.name}() gives a value, not true or false; compare it", operand.at);
+              throw fail("${operand.call.function.name}() gives a value, not true or false; compare it", operand.at);
             }
             new FunctionTest(operand.call)
           }
           else -> do {
-            fail("a literal can't be a test; compare it with something", operand.at);
-            bubble()
+            throw fail("a literal can't be a test; compare it with something", operand.at);
           }
         }
       }
 
-      private toComparable(operand: Operand): ValueExpr throws Bubble {
+      private toComparable(operand: Operand): ValueExpr throws JsonPathError {
         when (operand) {
           is LiteralOperand -> new LiteralValue(operand.value);
           is QueryOperand -> do {
             if (!operand.query.singular) {
-              fail("only singular queries, of names and indices without blanks, can be compared", operand.at);
+              throw fail("only singular queries, of names and indices without blanks, can be compared", operand.at);
             }
             new QueryValue(operand.query)
           }
           is CallOperand -> do {
             let function = operand.call.function;
             if (function.result != valueType) {
-              fail("${function.name}() gives ${typeName(function.result)}, which can't be compared", operand.at);
+              throw fail("${function.name}() gives ${typeName(function.result)}, which can't be compared", operand.at);
             }
             new FunctionValue(operand.call)
           }
           else -> do {
-            fail("a logical expression can't be compared", operand.at);
-            bubble()
+            throw fail("a logical expression can't be compared", operand.at);
           }
         }
       }
 
-      private toArgument(operand: Operand, type: Int, name: String): ArgumentExpr throws Bubble {
+      private toArgument(operand: Operand, type: Int, name: String): ArgumentExpr throws JsonPathError {
         if (type == valueType) {
           if (operand is QueryOperand && !operand.query.singular) {
-            fail("${name}() needs a value here, so a singular query", operand.at);
+            throw fail("${name}() needs a value here, so a singular query", operand.at);
           }
           if (operand is LogicalOperand) {
-            fail("${name}() needs a value here, not a logical expression", operand.at);
+            throw fail("${name}() needs a value here, not a logical expression", operand.at);
           }
-          new ValueArgument(toComparable(operand))
+          new ValueArgument(try toComparable(operand))
         } else if (type == logicalType) {
-          new LogicalArgument(toLogical(operand))
+          new LogicalArgument(try toLogical(operand))
         } else if (operand is QueryOperand) {
           new NodesArgument(operand.query)
         } else if (operand is CallOperand && operand.call.function.result == nodesType) {
           new CallArgument(operand.call)
         } else {
-          fail("${name}() needs nodes here: a query", operand.at);
-          bubble()
+          throw fail("${name}() needs nodes here: a query", operand.at);
         }
       }
     }

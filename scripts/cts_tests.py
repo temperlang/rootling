@@ -19,6 +19,7 @@ feature lands, so its cases must pass.
 """
 
 import json
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -27,17 +28,17 @@ OUT = ROOT / "src" / "cts-tests.temper.md"
 CHUNK = 100  # Cases per function of test data.
 
 
-def needs_regex(case: dict) -> bool:
-    """Valid queries calling match() or search(), which wait for an
-    I-Regexp engine (see src/functions.temper.md). Invalid ones still
-    run, since compiling checks their types without matching."""
+def needs_categories(case: dict) -> bool:
+    """Valid queries whose I-Regexp uses a Unicode category, `\\p{..}` or
+    `\\P{..}`, which the I-Regexp dialect (src/regex/) rejects until
+    std/regex has Unicode categories, so they give false."""
     selector = case["selector"]
-    return not case.get("invalid_selector") and ("match(" in selector or "search(" in selector)
+    return not case.get("invalid_selector") and re.search(r"\\[pP]\{", selector) is not None
 
 
 # Reasons to skip a case, each with the test that picks its cases.
 SKIPS = {
-    "needs I-Regexp matching (match and search)": needs_regex,
+    "need Unicode categories in I-Regexps (\\p{..} and \\P{..})": needs_categories,
 }
 
 

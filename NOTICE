@@ -1,6 +1,16 @@
 This library includes material from the following sources.
 
 ==============================================================================
+Temper Regex Parser
+==============================================================================
+
+This software includes source code copied from the Temper Regex Parser
+(https://github.com/temperlang/temper-regex-parser), at commit
+4f984978222ac828776c8bd9b9431e4bdeea5c77: its I-Regexp dialect, in
+src/regex/iregexp/ and src/regex/shared/ (see src/regex/README.md). Its
+config.temper.md declares its license as Apache-2.0.
+
+==============================================================================
 JSONPath Compliance Test Suite
 ==============================================================================
 

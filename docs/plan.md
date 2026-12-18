@@ -59,6 +59,11 @@ Out of 1.0: JSON Patch, query plus update, non-RFC extensions
    compile and are type-checked, so the suite's invalid ones pass.
 2. **I-Regexp:** `match` and `search`, so 100% of the suite passes
    everywhere.
+   *Done but for Unicode categories* (2026-12-18): 749 of 753 pass on
+   all seven backends, with Temper's regex-consistency fixes (whole
+   matches before a final `\n` on Python, Java, and C#) and, on Lua,
+   the regex engine's regenerated runtime; the 4 skipped need `\p{..}`
+   and `\P{..}`.
 3. **Showcase:** JSON Pointer, typed user functions, tours in seven
    languages, benchmarks, releases, and a site page showing where
    popular libraries depart from the RFC.
@@ -89,19 +94,22 @@ Out of 1.0: JSON Patch, query plus update, non-RFC extensions
 
 ### Regular expressions
 
-`match` and `search` take I-Regexps (RFC 9485). Rootling won't have
-its own regex engine: I-Regexp parsing will be a dialect in the
-Temper regex parser, with matching through `std/regex`. Until then,
-matching goes through a small internal interface (`IRegexp` in
-`src/functions.temper.md`) whose stand-in matches nothing. Host
-engines disagree on I-Regexp's details (`.` and line terminators,
-`\p{..}` support, code units against code points), so the dialect must
-pin them down, with the suite's cases and our own: every syntax rule,
-categories, code points past U+FFFF, `.` against `\r` and `\n`, and a
-cap on pattern size (RFC 9485's security section).
+`match` and `search` take I-Regexps (RFC 9485). Rootling has no regex
+engine of its own: the Temper regex parser's I-Regexp dialect, copied
+into `src/regex/` (see its README), parses a pattern into a `std/regex`
+node, which `std/regex` matches, wrapped in `entire` for `match`. The
+dialect pins down what hosts disagree on: `.` is any code point but
+`\n` and `\r` (so U+2028 and astral characters too), `^` and `$` are
+plain characters, and patterns are capped at 1000 code points and
+classes once expanded, groups at 100 deep (RFC 9485's security
+section). A pattern that isn't an I-Regexp gives false, as RFC 9535
+says, not an error, and a literal pattern compiles once, with the
+query.
 
-Unicode decisions (general category tables and their version, shared
-with Hrefine and Ordable) wait for that work.
+Unicode categories (`\p{..}`, `\P{..}`) wait for `std/regex` to have
+them, with the general category tables and their version shared with
+Hrefine and Ordable; until then the dialect rejects them, so they give
+false.
 
 ## Checking the RFC
 
@@ -131,7 +139,8 @@ numbers against the RFC's text before anything public cites them.
 7. **Number edge cases:** NaN and infinities in host-built trees, and
    numeric tokens too large for a double: compare exactly by decimal
    value, or as doubles (as now)?
-8. **Regex limits:** a fixed pattern size cap, or one per environment?
+8. **Regex limits:** a fixed pattern size cap (1000, as now), or one
+   per environment?
 9. **Extensions:** only functions (the RFC's mechanism), or any opt-in
    syntax? Recommended: functions only.
 10. **Differential testing:** approve `json-p3` (npm),
