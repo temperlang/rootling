@@ -90,8 +90,19 @@ their output (see [demos](demos/README.md)):
 
     uv run demos/run.py [LANGUAGE ...]
 
+The [site](https://temperlang.github.io/rootling/), with a playground
+running the JavaScript library, is built from the tours and their
+examples, checking the playground against the tours' output (see
+`site/build.py`):
+
+    npm ci --prefix site
+    temper build -b js
+    uv run site/build.py
+    python3 -m http.server --bind 127.0.0.1 -d site/build
+
 CI ([test.yml](.github/workflows/test.yml)) runs the tests and the
-tours on every backend, with Temper's compiler at a pinned commit.
+tours on every backend, with Temper's compiler at a pinned commit, and
+builds the site, publishing it to GitHub Pages from main.
 
 ## License
 

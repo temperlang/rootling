@@ -18,9 +18,11 @@ as a cross-language test of selecting, paths, and errors.
 
 Beside each tour, `examples` (`examples.py`, `examples.cpp`, and so on;
 C#'s is the project in `csharp/examples/`, Rust's
-`src/site_examples.rs`) holds the future site's section examples, each
+`src/site_examples.rs`) holds the site's section examples, each
 between `snippet:` comments, built with the tour. `run.py` runs it too
-and compares what it prints with `tour/examples.txt`.
+and compares what it prints with `tour/examples.txt`. The site
+(`site/`) shows these snippets, and the tours' `compile` and `run`
+ones, in every language.
 
 First build the libraries from the repo's top, with
 [Temper](https://temperlang.dev/):
