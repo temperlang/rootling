@@ -106,6 +106,8 @@ IMPORTS = {
     "@temperlang/core": "temper-core/index.js",
     "@temperlang/std/json": "std/json.js",
     "@temperlang/std/regex": "std/regex.js",
+    "temper-regex-parser/iregexp": "temper-regex-parser/iregexp.js",
+    "temper-regex-parser/shared": "temper-regex-parser/shared.js",
 }
 ENTRIES = ["rootling", "@temperlang/std/json"]
 
@@ -566,7 +568,7 @@ def main():
     raw, gz = sizes([OUT / "index.html", OUT / "style.css", OUT / "app.js", OUT / "playground.js"])
     print(f"The page, with its style and scripts: {raw} bytes, {gz} gzipped")
     raw, gz = sizes(lib)
-    print(f"Rootling, std/json, and Temper's JS runtime, loaded for the playground: {raw} bytes, {gz} gzipped")
+    print(f"Rootling, the regex parser, std/json, and Temper's JS runtime, loaded for the playground: {raw} bytes, {gz} gzipped")
     print(f"Built {rel(OUT)}")
 
 

@@ -6,14 +6,16 @@
   <title>Rootling: JSONPath (RFC 9535), the same in every language</title>
   <meta name="description" content="One JSONPath (RFC 9535) implementation, identical in C++, C#, Java, JavaScript, Lua, Python, and Rust, passing the official compliance suite on every one. Try it live in your browser.">
   <link rel="stylesheet" href="style.css">
-  <!-- Rootling, std/json, and Temper's runtime, for the playground. -->
+  <!-- Rootling, the regex parser, std/json, and Temper's runtime, for the playground. -->
   <script type="importmap">
     {
       "imports": {
         "rootling": "./lib/rootling/index.js",
         "@temperlang/core": "./lib/temper-core/index.js",
         "@temperlang/std/json": "./lib/std/json.js",
-        "@temperlang/std/regex": "./lib/std/regex.js"
+        "@temperlang/std/regex": "./lib/std/regex.js",
+        "temper-regex-parser/iregexp": "./lib/temper-regex-parser/iregexp.js",
+        "temper-regex-parser/shared": "./lib/temper-regex-parser/shared.js"
       }
     }
   </script>

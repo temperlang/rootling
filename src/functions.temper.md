@@ -7,7 +7,7 @@ nodes (NodesType).
 
     let { JsonSyntaxTree, JsonString, JsonArray, JsonObject, JsonInt32 } = import("std/json");
     let { Regex, entire } = import("std/regex");
-    let { parseIRegexp } = import("./regex/iregexp");
+    let { parseIRegexp } = import("../deps/temper-regex-parser/iregexp");
 
     let valueType = 0;
     let logicalType = 1;
@@ -132,9 +132,9 @@ pattern, and `search(string, pattern)` when some substring does
 string, or a pattern that isn't an I-Regexp, gives false, as the RFC
 says, not an error.
 
-I-Regexps are parsed by the I-Regexp dialect of the Temper regex
-parser, copied into [`regex/`](regex/README.md), and matched by
-`std/regex`. The dialect rejects Unicode categories (`\p{..}` and
+I-Regexps are parsed by the I-Regexp dialect of the
+[Temper regex parser](https://github.com/temperlang/temper-regex-parser),
+a library Rootling depends on, and matched by `std/regex`. The dialect rejects Unicode categories (`\p{..}` and
 `\P{..}`) until `std/regex` has them, so patterns using them give false
 for now.
 

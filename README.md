@@ -58,26 +58,41 @@ Rootling from each language, with identical output.
 
 Written with Claude Code and Opus 5.5.
 
+Clone with the regex parser, a submodule (`git submodule update
+--init` adds it to a clone made without):
+
+    git clone --recurse-submodules https://github.com/temperlang/rootling
+
 Run tests with [Temper](https://temperlang.dev/), on the interpreter
 while working:
 
-    temper test -b interp
+    temper test -b interp --library rootling
 
 Or on every backend:
 
-    temper test -b cpp -b csharp -b java -b js -b lua -b py -b rust
+    temper test -b cpp -b csharp -b java -b js -b lua -b py -b rust --library rootling
+
+`--library rootling` leaves out the regex parser's own tests.
 
 Source files in `src/` are literate Markdown: `query.temper.md` has
 the API and normalized paths, `parse.temper.md` the parser and type
 checks, `select.temper.md` segments and selectors, `filter.temper.md`
 filter expressions, `compare.temper.md` comparisons, and
 `functions.temper.md` the functions. `query-tests.temper.md` has
-Rootling's own tests. `regex/` holds the Temper regex parser's
-I-Regexp dialect, copied, which `match` and `search` use; see
-[its README](src/regex/README.md), and check the copy against its
-source with:
+Rootling's own tests.
 
-    uv run scripts/check_regex_copy.py
+`match` and `search` parse their patterns with the I-Regexp dialect of
+the [Temper regex parser](https://github.com/temperlang/temper-regex-parser),
+a git submodule in `deps/temper-regex-parser`, pinned to a commit of
+its `dialects` branch. It's a library of its own in the same build, so
+`temper build` generates it beside Rootling, and every generated
+Rootling package depends on its `temper-regex-parser` package. Rootling
+won't be published until the parser is, at a release with the I-Regexp
+dialect. To move the pin, fix or change the parser upstream first, then
+check out the new commit and commit `deps/temper-regex-parser`:
+
+    git -C deps/temper-regex-parser fetch
+    git -C deps/temper-regex-parser checkout <commit>
 
 The suite is vendored in `tests/cts/` (see NOTICE), and
 `scripts/cts_tests.py` generates `src/cts-tests.temper.md` from it,

@@ -98,8 +98,9 @@ Out of 1.0: JSON Patch, query plus update, non-RFC extensions
 ### Regular expressions
 
 `match` and `search` take I-Regexps (RFC 9485). Rootling has no regex
-engine of its own: the Temper regex parser's I-Regexp dialect, copied
-into `src/regex/` (see its README), parses a pattern into a `std/regex`
+engine of its own: the Temper regex parser's I-Regexp dialect, a
+library Rootling depends on (a git submodule in `deps/`, so Rootling is
+published only once the parser is), parses a pattern into a `std/regex`
 node, which `std/regex` matches, wrapped in `entire` for `match`. The
 dialect pins down what hosts disagree on: `.` is any code point but
 `\n` and `\r` (so U+2028 and astral characters too), `^` and `$` are

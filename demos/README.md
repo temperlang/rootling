@@ -29,10 +29,11 @@ First build the libraries from the repo's top, with
 
     temper build -b cpp -b csharp -b java -b js -b lua -b py -b rust
 
-Each tour uses the generated library in `temper.out/` by relative path,
-and reads documents as `std/json` trees, with `std/json`'s `parseJson`,
-since that's what Rootling queries. Build and run one from its
-directory:
+Each tour uses the generated libraries in `temper.out/` by relative
+path: Rootling and the regex parser it depends on, beside Temper's
+runtime and std. Each reads documents as `std/json` trees, with
+`std/json`'s `parseJson`, since that's what Rootling queries. Build and
+run one from its directory:
 
 | Language | In `tour/…` | Commands |
 |---|---|---|
@@ -55,6 +56,7 @@ generates; std's net needs libcurl's headers. Java's Gradle build
 compiles the generated sources along with the tour, so the generated
 Maven projects needn't be installed first. JavaScript's
 `--preserve-symlinks` lets the generated packages, which `npm ci` links
-into the tour's `node_modules`, find each other there. Python's tour
-names Temper's runtime and std as dependencies too, so they come from
-`temper.out/`, not from older releases on PyPI.
+into the tour's `node_modules`, find each other there. Python's and
+JavaScript's tours name Temper's runtime, std, and the regex parser as
+dependencies too, so they come from `temper.out/`, not from releases
+elsewhere.
