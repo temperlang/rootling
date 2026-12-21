@@ -172,12 +172,13 @@ A literal pattern, the usual case, compiles once, with the query.
     }
 
 The regex for an I-Regexp, matching the whole text or anywhere in it,
-or null if the pattern isn't one.
+or null if the pattern isn't one. I-Regexp groups don't capture, so
+`new Regex` takes any node the dialect gives.
 
     let iRegexp(pattern: String, whole: Boolean): Regex? {
       let node = parseIRegexp(pattern) orelse null;
       if (node == null) { return null; }
-      (if (whole) { entire(node) } else { node }).compiled()
+      new Regex(if (whole) { entire(node) } else { node })
     }
 
     let matchesText(regex: Regex?, text: JsonSyntaxTree?): Boolean {

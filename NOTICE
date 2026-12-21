@@ -6,7 +6,7 @@ Temper Regex Parser
 
 This software includes source code copied from the Temper Regex Parser
 (https://github.com/temperlang/temper-regex-parser), at commit
-4f984978222ac828776c8bd9b9431e4bdeea5c77: its I-Regexp dialect, in
+390698e7744e2a180f5229ddb2642aaeb0fc6f57: its I-Regexp dialect, in
 src/regex/iregexp/ and src/regex/shared/ (see src/regex/README.md). It is
 licensed under Apache-2.0 OR MIT, as Temper and Rootling are.
 

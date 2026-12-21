@@ -12,7 +12,7 @@ API, though every module of a Temper library is built with it.
 
 **Source:** [temperlang/temper-regex-parser](https://github.com/temperlang/temper-regex-parser),
 its `iregexp/` and `shared/` at commit
-4f984978222ac828776c8bd9b9431e4bdeea5c77 (recorded in `SOURCE`),
+390698e7744e2a180f5229ddb2642aaeb0fc6f57 (recorded in `SOURCE`),
 unchanged. It is licensed under Apache-2.0 OR MIT, as Rootling is.
 
 To see whether the copy still matches its source, or what changed
