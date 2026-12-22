@@ -65,7 +65,7 @@ int main(int argc, char ** argv) {
   bool invalid = false;
   for (auto const & text : texts) {
     auto compiled = JsonPath::compile(text);
-    if (compiled) {
+    if (compiled.has_value()) {
       queries.push_back(compiled.value());
     } else {
       auto error = compiled.error();
@@ -91,7 +91,7 @@ int main(int argc, char ** argv) {
     source << std::cin.rdbuf();
   }
   auto parsed = temper_std::parseJson(source.str());
-  if (!parsed) {
+  if (!parsed.has_value()) {
     std::cerr << "jpath: not JSON: " << parsed.error()->problem.str() << "\n";
     return 1;
   }
