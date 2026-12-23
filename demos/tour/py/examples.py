@@ -5,7 +5,7 @@ same example in every other language; demos/run.py runs this program in
 each language and checks it prints demos/tour/examples.txt.
 """
 
-from rootling import IndexElement, JsonPath, NameElement
+from rootling import IndexElement, JsonPath, JsonPathError, NameElement
 from temper_std.json import JsonSyntaxTree, JsonTextProducer, parse_json
 
 
@@ -25,6 +25,7 @@ def show(query: str, document: JsonSyntaxTree) -> None:
 
 # snippet: check
 # Check queries people type, say in a settings form, before saving them.
+# Compiling is the check: a query that compiles is ready to run.
 for query in [
     "$.store.book[0].title",
     "$.store.book[01]",
@@ -32,9 +33,12 @@ for query in [
     "$..book[?length(@.*) > 1]",
     "$..book[?match(@.title, 'M.*') == true]",
 ]:
-    error = JsonPath.check(query)
     print(query)
-    print("  ok" if error is None else f"  error at {error.offset}: {error.message}")
+    try:
+        JsonPath.compile(query)
+        print("  ok")
+    except JsonPathError as error:
+        print(f"  error at {error.offset}: {error.message}")
 # end snippet
 print()
 

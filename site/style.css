@@ -556,6 +556,31 @@ pre.term {
   margin-bottom: 0.2rem;
 }
 
+/* Other libraries on the compliance suite. */
+
+.table-scroll {
+  overflow-x: auto;
+  margin-top: 1rem;
+}
+
+table.suite {
+  border-collapse: collapse;
+  font-size: 0.95rem;
+}
+
+table.suite th,
+table.suite td {
+  padding: 0.4rem 0.8rem;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+table.suite td:nth-child(2) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
 /* Getting started. */
 
 .steps {

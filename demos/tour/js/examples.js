@@ -4,7 +4,7 @@
 // same example in every other language; demos/run.py runs this program in
 // each language and checks it prints demos/tour/examples.txt.
 
-import { IndexElement, JsonPath, NameElement } from "rootling";
+import { IndexElement, JsonPath, JsonPathError, NameElement } from "rootling";
 import { JsonTextProducer, parseJson } from "@temperlang/std/json";
 
 // A std/json tree as JSON text.
@@ -24,6 +24,7 @@ function show(query, document) {
 
 // snippet: check
 // Check queries people type, say in a settings form, before saving them.
+// Compiling is the check: a query that compiles is ready to run.
 for (const query of [
   "$.store.book[0].title",
   "$.store.book[01]",
@@ -31,9 +32,14 @@ for (const query of [
   "$..book[?length(@.*) > 1]",
   "$..book[?match(@.title, 'M.*') == true]",
 ]) {
-  const error = JsonPath.check(query);
   console.log(query);
-  console.log(error === null ? "  ok" : `  error at ${error.offset}: ${error.message}`);
+  try {
+    JsonPath.compile(query);
+    console.log("  ok");
+  } catch (error) {
+    if (!(error instanceof JsonPathError)) throw error;
+    console.log(`  error at ${error.offset}: ${error.message}`);
+  }
 }
 // end snippet
 console.log();

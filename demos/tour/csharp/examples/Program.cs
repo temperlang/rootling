@@ -11,6 +11,7 @@ using TemperLang.Std.Json;
 
 // snippet: check
 // Check queries people type, say in a settings form, before saving them.
+// Compiling is the check: a query that compiles is ready to run.
 foreach (var query in new[]
 {
     "$.store.book[0].title",
@@ -20,9 +21,16 @@ foreach (var query in new[]
     "$..book[?match(@.title, 'M.*') == true]",
 })
 {
-    var error = JsonPath.Check(query);
     Console.WriteLine(query);
-    Console.WriteLine(error == null ? "  ok" : $"  error at {error.Offset}: {error.Message}");
+    try
+    {
+        JsonPath.Compile(query);
+        Console.WriteLine("  ok");
+    }
+    catch (JsonPathException error)
+    {
+        Console.WriteLine($"  error at {error.Offset}: {error.Message}");
+    }
 }
 // end snippet
 Console.WriteLine();

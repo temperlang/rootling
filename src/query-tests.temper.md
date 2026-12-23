@@ -29,7 +29,7 @@ text, then the paths.
     }
 
     let errorOf(query: String): String {
-      (JsonPath.check(query) ?? panic()).toString()
+      do { JsonPath.compile(query); panic() } catch (e) { e.toString() }
     }
 
 ## The API
@@ -44,7 +44,6 @@ text, then the paths.
       let first = path.first(document) ?? panic();
       assert(first.path.toString() == "$['a'][0]");
       assert(path.first(parseJson("{}") orelse panic()) == null);
-      assert(JsonPath.check("$.a[*]") == null);
     }
 
     test("compiling a bad query throws") {
@@ -164,7 +163,7 @@ past the size cap, and, for now, a Unicode category like `\p{Lu}`,
 which the dialect rejects until `std/regex` has categories.
 
     test("bad patterns give false") {
-      assert(JsonPath.check("$[?match(@, '[')]") == null);
+      assert(pathsOf("$[?match(@, '[')]", "[\"[\"]") == "");
       assert(pathsOf("$[?match(@, 'a{2,1}')]", "[\"aa\"]") == "");
       assert(pathsOf("$[?!match(@, 'a{2,1}')]", "[\"aa\"]") == "$[0]");
       assert(pathsOf("$[?search(@, '\\\\d')]", "[\"1\", \"\\\\d\"]") == "");

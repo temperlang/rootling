@@ -26,6 +26,7 @@ fn show(query: &str, document: &JsonSyntaxTree) {
 fn main() {
     // snippet: check
     // Check queries people type, say in a settings form, before saving them.
+    // Compiling is the check: a query that compiles is ready to run.
     for query in [
         "$.store.book[0].title",
         "$.store.book[01]",
@@ -34,9 +35,9 @@ fn main() {
         "$..book[?match(@.title, 'M.*') == true]",
     ] {
         println!("{query}");
-        match JsonPath::check(query) {
-            None => println!("  ok"),
-            Some(error) => println!("  error at {}: {}", error.offset(), error.message()),
+        match JsonPath::compile(query) {
+            Ok(_) => println!("  ok"),
+            Err(error) => println!("  error at {}: {}", error.offset(), error.message()),
         }
     }
     // end snippet

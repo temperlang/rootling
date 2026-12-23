@@ -76,13 +76,13 @@ end
 
 local source
 if file == nil then
-  source = io.read("a")
+  source = io.read("*a")
 else
   local f = io.open(file, "rb")
   if f == nil then
     fail("can't read " .. file, 1)
   end
-  source = f:read("a")
+  source = f:read("*a")
   f:close()
 end
 local ok, document = pcall(parseJson, source)

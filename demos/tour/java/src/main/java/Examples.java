@@ -34,16 +34,21 @@ public class Examples {
     public static void main(String[] args) {
         // snippet: check
         // Check queries people type, say in a settings form, before saving
-        // them.
+        // them. Compiling is the check: a query that compiles is ready to
+        // run.
         for (String query : List.of(
                 "$.store.book[0].title",
                 "$.store.book[01]",
                 "$['store'",
                 "$..book[?length(@.*) > 1]",
                 "$..book[?match(@.title, 'M.*') == true]")) {
-            JsonPathException error = JsonPath.check(query);
             System.out.println(query);
-            System.out.println(error == null ? "  ok" : "  error at " + error.getOffset() + ": " + error.getMessage());
+            try {
+                JsonPath.compile(query);
+                System.out.println("  ok");
+            } catch (JsonPathException error) {
+                System.out.println("  error at " + error.getOffset() + ": " + error.getMessage());
+            }
         }
         // end snippet
         System.out.println();

@@ -23,8 +23,9 @@ from the query's start, so it's the same in every language.
 `JsonPath.compile` compiles a query, or throws a `JsonPathError` when
 it isn't a valid RFC 9535 query: not well-formed, or not well-typed
 (RFC 9535 §2.1). Every check happens here, so running a compiled query
-never fails. `JsonPath.check` gives the error compiling would throw,
-or null when the query is valid.
+never fails, and compiling is also how to check a query: there's no
+separate check, so validating a query and then using it compiles it
+once.
 
 A compiled query gives the nodes it selects, in the order RFC 9535
 gives them, duplicates kept: `$[0,0]` selects the same node twice.
@@ -48,14 +49,6 @@ text, since C# makes Temper's private constructors public.
       /** Compiles `query`, or throws why and where it isn't valid. */
       public static compile(query: String): JsonPath throws JsonPathError {
         try new JsonPath(query)
-      }
-
-      /** The error compiling `query` would throw, or null if it's valid. */
-      public static check(query: String): JsonPathError? {
-        do {
-          JsonPath.compile(query);
-          null
-        } catch (e) { e }
       }
 
       /** The nodes the query selects from `document`. */

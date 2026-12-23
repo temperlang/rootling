@@ -54,14 +54,12 @@ strings).
 What's wrong with a case, or the empty string when it passes.
 
     let ctsProblem(query: String, mustFail: Boolean, document: String, results: String, paths: String): String {
-      let error = JsonPath.check(query);
+      let path = do { JsonPath.compile(query) } catch (e) {
+        return if (mustFail) { "" } else { "failed to compile: ${e.toString()}" };
+      };
       if (mustFail) {
-        return if (error == null) { "compiled, but must fail" } else { "" };
+        return "compiled, but must fail";
       }
-      if (error != null) {
-        return "failed to compile: ${error.toString()}";
-      }
-      let path = JsonPath.compile(query) orelse panic();
       let nodes = path.nodes(parseJson(document) orelse panic());
       let values = new ListBuilder<JsonSyntaxTree>();
       let pathTexts = new ListBuilder<String>();

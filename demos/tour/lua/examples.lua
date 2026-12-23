@@ -5,7 +5,8 @@
 -- each language and checks it prints demos/tour/examples.txt.
 
 local rootling = require("rootling")
-local JsonPath, NameElement, IndexElement = rootling.JsonPath, rootling.NameElement, rootling.IndexElement
+local JsonPath, JsonPathError = rootling.JsonPath, rootling.JsonPathError
+local NameElement, IndexElement = rootling.NameElement, rootling.IndexElement
 local json = require("std/json")
 local JsonTextProducer, parseJson = json.JsonTextProducer, json.parseJson
 local temper = require("temper-core")
@@ -27,8 +28,8 @@ end
 
 -- snippet: check
 -- Check queries people type, say in a settings form, before saving them.
--- A valid query gives temper.null, which is truthy, so null_to_nil makes
--- it nil.
+-- Compiling is the check: a query that compiles is ready to run. Temper's
+-- errors are thrown as values, which pcall gives back.
 for _, query in ipairs({
   "$.store.book[0].title",
   "$.store.book[01]",
@@ -36,9 +37,15 @@ for _, query in ipairs({
   "$..book[?length(@.*) > 1]",
   "$..book[?match(@.title, 'M.*') == true]",
 }) do
-  local problem = temper.null_to_nil(JsonPath.check(query))
+  local ok, result = pcall(JsonPath.compile, query)
   print(query)
-  print(problem == nil and "  ok" or ("  error at %d: %s"):format(problem.offset, problem.message))
+  if ok then
+    print("  ok")
+  elseif temper.instance_of(result, JsonPathError) then
+    print(("  error at %d: %s"):format(result.offset, result.message))
+  else
+    error(result, 0)
+  end
 end
 -- end snippet
 print()

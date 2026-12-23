@@ -48,6 +48,7 @@ static std::string replaced(std::string text, std::string const & from, std::str
 int main() {
   // snippet: check
   // Check queries people type, say in a settings form, before saving them.
+  // Compiling is the check: a query that compiles is ready to run.
   for (std::string query : {
            "$.store.book[0].title",
            "$.store.book[01]",
@@ -55,12 +56,13 @@ int main() {
            "$..book[?length(@.*) > 1]",
            "$..book[?match(@.title, 'M.*') == true]",
        }) {
-    auto error = JsonPath::check(query);
+    auto compiled = JsonPath::compile(query);
     std::cout << query << "\n";
-    if (error) {
-      std::cout << "  error at " << error->offset << ": " << error->message.str() << "\n";
-    } else {
+    if (compiled.has_value()) {
       std::cout << "  ok\n";
+    } else {
+      auto error = compiled.error();
+      std::cout << "  error at " << error->offset << ": " << error->message.str() << "\n";
     }
   }
   // end snippet

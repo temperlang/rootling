@@ -36,8 +36,12 @@ for (let node of cheap.nodes(document)) {
   node.path.toString();   // "$['store']['book'][0]['title']"
 }
 
-JsonPath.check("$.store.book[?length(@.*) > 1]");
-// length() needs a value here, so a singular query at 21
+// Compiling is also how to check a query, as one a user typed.
+let problem = do {
+  JsonPath.compile("$.store.book[?length(@.*) > 1]");
+  ""
+} catch (e) { e.toString() };
+// "length() needs a value here, so a singular query at 21"
 
 // match() matches a whole string, and search() any part of it.
 let moby = JsonPath.compile("$.store.book[?search(@.title, '[Dd]ick')].price") orelse panic();
@@ -45,11 +49,13 @@ moby.values(document);   // [JsonFloat64(8.99)]
 ```
 
 Queries that aren't valid RFC 9535 fail when they compile, with a
-message and an offset, so running a compiled query never fails.
+message and an offset, so running a compiled query never fails, and a
+query checked is already compiled.
 
-Every language calls it the same way: `JsonPath.compile(query)` and
-`JsonPath.check(query)`, as `JsonPath.Compile` in C# and
-`JsonPath::compile` in C++ and Rust.
+Every language calls it the same way: `JsonPath.compile(query)`, as
+`JsonPath.Compile` in C# and `JsonPath::compile` in C++ and Rust, which
+throws a `JsonPathError` (`JsonPathException` in C# and Java) or, in
+C++ and Rust, gives it as the error of its result.
 
 A [tour](demos/README.md), `jpath`, a small `jq`-like command, uses
 Rootling from each language, with identical output.
@@ -122,8 +128,9 @@ language's usual JSONPath libraries, checking their answers first (see
     uv run scripts/bench.py [LANGUAGE ...]
 
 CI ([test.yml](.github/workflows/test.yml)) runs the tests and the
-tours on every backend, with Temper's compiler at a pinned commit, and
-builds the site, publishing it to GitHub Pages from main.
+tours on every backend, Lua on 5.4, 5.1, and LuaJIT, with Temper's
+compiler at a pinned commit, and builds the site, publishing it to
+GitHub Pages from main.
 
 ## License
 

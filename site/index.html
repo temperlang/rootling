@@ -123,8 +123,8 @@
       <div class="wrap">
         <h2 id="check-title">Check queries before you use them</h2>
         <p>
-          <code>JsonPath.check</code> says whether a query is valid without
-          running it: nothing, or what&#8217;s wrong and where, in code
+          Compiling a query is the check: it gives the compiled query,
+          ready to run, or says what&#8217;s wrong and where, in code
           points from the query&#8217;s start. It checks types as well as
           syntax, as RFC 9535 asks, so a function given a list where it
           needs one value, or a true-or-false result compared with
@@ -226,6 +226,38 @@
             100 deep, as RFC 9485&#8217;s security section suggests.
           </li>
         </ul>
+        <h3>Other libraries, on the same suite</h3>
+        <p>
+          Rootling&#8217;s
+          <a href="https://github.com/temperlang/rootling/blob/main/docs/benchmarks.md">benchmarks</a>
+          run the same suite on each language&#8217;s usual JSONPath
+          libraries. Several are fully or nearly compliant: JsonPath.Net
+          passes every case, the <!--CTS_SKIPPED--> Rootling skips included. Three follow
+          JSONPath as it was before RFC 9535, and miss much of it. What
+          Rootling adds is one behavior in all seven languages.
+        </p>
+        <div class="table-scroll">
+          <table class="suite">
+            <thead>
+              <tr><th scope="col">Library</th><th scope="col">Cases passed, of 753</th><th scope="col">Where it misses RFC 9535</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Rootling, in all seven languages</td><td><!--CTS_PASSED--></td><td>Unicode categories in patterns, such as <code>\p{Lu}</code></td></tr>
+              <tr><td>JsonPath.Net 3.2.1 (C#)</td><td>753</td><td></td></tr>
+              <tr><td>serde_json_path 0.7.2 (Rust)</td><td>745</td><td></td></tr>
+              <tr><td>python-jsonpath 2.4.1 (Python, strict)</td><td>739</td><td></td></tr>
+              <tr><td>jsonpath-rust 1.0.13 (Rust)</td><td>735</td><td><code>count()</code> of nothing never equals 0</td></tr>
+              <tr><td>jsonpath-ng 1.18.0 (Python)</td><td>390</td><td>None of the five functions</td></tr>
+              <tr><td>Jayway JsonPath 3.0.0 (Java)</td><td>361</td><td>None of the five functions; ignores a slice&#8217;s step; a nested filter that selects nothing still counts as a match</td></tr>
+              <tr><td>jsonpath-plus 11.3.0 (JavaScript)</td><td>136</td><td>None of the five functions; no <code>$</code> in filters; a member that&#8217;s <code>null</code> counts as missing; drops negative indices in unions</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="small-note">
+          From the benchmarks of 2026-12-22. The last column lists what
+          those benchmarks&#8217; own queries caught, each checked against
+          the RFC on a small document, not every case a library fails.
+        </p>
         <p class="small-note">
           Where the RFC leaves the order of an object&#8217;s members open,
           Rootling keeps the document&#8217;s order. The
@@ -250,8 +282,7 @@
 <!--START-->
         <p class="small-note">
           Every language calls it the same way:
-          <code>JsonPath.compile(query)</code> and
-          <code>JsonPath.check(query)</code>, as <code>JsonPath.Compile</code>
+          <code>JsonPath.compile(query)</code>, as <code>JsonPath.Compile</code>
           in C# and <code>JsonPath::compile</code> in C++ and Rust.
           Documents are trees from Temper&#8217;s <code>std/json</code>, as
           its <code>parseJson</code> gives them.

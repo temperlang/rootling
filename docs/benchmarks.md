@@ -43,6 +43,12 @@ Suite](https://github.com/jsonpath-standard/jsonpath-compliance-test-suite)'s
 | Rust | serde_json_path 0.7.2 | 19 of 19 | 745 | |
 | Rust | jsonpath-rust 1.0.13 | 18 of 19 | 735 | `count()` of nothing never equals 0 |
 
+In short, four of the seven libraries are fully or nearly compliant:
+JsonPath.Net passes every case, and serde_json_path, python-jsonpath,
+and jsonpath-rust miss 8 to 18. The other three, Jayway, jsonpath-plus,
+and jsonpath-ng, follow JSONPath as it was before RFC 9535: none has the
+RFC's five functions, and they pass 136 to 390 of the cases.
+
 Each departure was checked against RFC 9535 on a small document. A
 query a library got wrong, or refused, isn't timed for it. Rootling's
 4 failing suite cases need Unicode categories (`\p{Lu}`), which it

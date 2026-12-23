@@ -154,9 +154,11 @@ numbers against the RFC's text before anything public cites them.
     `python-jsonpath` and `jsonpath-rfc9535` (PyPI), and
     `serde_json_path` (crates.io) as test-only tools?
 11. **API names:** decided: class entry points. `JsonPath` is a
-    class, with static `JsonPath.compile` and `JsonPath.check`, and no
-    top-level functions. Its compiled query is a private field, so its
-    internal types stay out of the public API: Temper's export rule
-    applies only to public members. The constructor is private and
-    takes only the text, since C# makes Temper's private constructors
-    public. Host-facing globals may improve anyway with RFC 676.
+    class, with static `JsonPath.compile`, and no top-level functions.
+    Compiling is also the check: a separate `check`, which gave only
+    the error, made validate-then-use compile twice, so it's gone. Its
+    compiled query is a private field, so its internal types stay out
+    of the public API: Temper's export rule applies only to public
+    members. The constructor is private and takes only the text, since
+    C# makes Temper's private constructors public. Host-facing globals
+    may improve anyway with RFC 676.
