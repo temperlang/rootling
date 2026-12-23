@@ -84,8 +84,8 @@ Source files in `src/` are literate Markdown: `query.temper.md` has
 the API and normalized paths, `parse.temper.md` the parser and type
 checks, `select.temper.md` segments and selectors, `filter.temper.md`
 filter expressions, `compare.temper.md` comparisons, and
-`functions.temper.md` the functions. `query-tests.temper.md` has
-Rootling's own tests.
+`functions.temper.md` the functions. Each ends with tests of its own
+code, if any, using helpers from `query.temper.md`.
 
 `match` and `search` parse their patterns with the I-Regexp dialect of
 the [Temper regex parser](https://github.com/temperlang/temper-regex-parser),

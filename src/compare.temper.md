@@ -166,3 +166,30 @@ truncates exactly; above it, every double is an integer, split into
         (high.toInt64() orelse panic()) * 4294967296i64 + (low.toInt64() orelse panic())
       }
     }
+
+## Tests
+
+Numbers compare by value: integers and doubles exactly, so 2^53 + 1,
+an integer, isn't the double 2^53, which converting it to a double
+would make it. -0.0 is 0.
+
+    test("exact number comparison") {
+      let big = "[9007199254740992, 9007199254740993]";
+      assert(pathsOf("$[?@ == 9007199254740992.0]", big) == "$[0]");
+      assert(pathsOf("$[?@ > 9007199254740992.0]", big) == "$[1]");
+      assert(pathsOf("$[?@ == 9007199254740993]", big) == "$[1]");
+      assert(pathsOf("$[?@ == 1]", "[1, 1.0, 1e0, 10e-1, 1.5]") == "$[0] $[1] $[2] $[3]");
+      assert(pathsOf("$[?@ == 0]", "[0, -0, 0.0, -0.0, 1]") == "$[0] $[1] $[2] $[3]");
+      assert(pathsOf("$[?@ == -0.0]", "[0, 1]") == "$[0]");
+      assert(pathsOf("$[?@ < 2 && @ > -2]", "[-2.5, -1.5, 1.9999, 2]") == "$[1] $[2]");
+      assert(pathsOf("$[?@ > 9223372036854775807]", "[9223372036854775807, 1e19]") == "$[1]");
+      assert(pathsOf("$[?@ < -9223372036854775808]", "[-9223372036854775808, -1e19]") == "$[1]");
+      assert(pathsOf("$[?@ > 1e300]", "[1e400, 1]") == "$[0]");
+    }
+
+Strings compare by code point, so an astral character sorts after
+every character in the Basic Multilingual Plane, unlike UTF-16 order.
+
+    test("string order by code point") {
+      assert(run("$[?@ > '\u{FFFF}']", "[\"\u{FFFF}\", \"\u{10000}\", \"\u{E000}\"]") == "[\"\u{10000}\"] $[1]");
+    }

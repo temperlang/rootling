@@ -669,3 +669,27 @@ Each kind of quote escapes only itself.
         "U+${c.toString(16)}"
       }
     }
+
+## Tests
+
+Offsets count code points, so an astral character before an error
+counts once.
+
+    test("error messages and offsets") {
+      assert(errorOf("a") == "expected $ to start the query at 0");
+      assert(errorOf("$ ") == "unexpected U+20 at 1");
+      assert(errorOf("$.a.") == "expected a name or * after . at 4");
+      assert(errorOf("$['\u{1F600}'.b]") == "expected , or ] at 5");
+      assert(errorOf("$[01]") == "leading zeros aren't allowed at 2");
+      assert(errorOf("$[-0]") == "-0 isn't an integer here at 2");
+      assert(errorOf("$[9007199254740992]") == "integer out of range: beyond ±(2^53 − 1) at 2");
+      assert(errorOf("$[?@.a == @.*]") == "only singular queries, of names and indices without blanks, can be compared at 10");
+      assert(errorOf("$[?count(@.a)]") == "count() gives a value, not true or false; compare it at 3");
+      assert(errorOf("$[?length(@.*) == 1]") == "length() needs a value here, so a singular query at 10");
+      assert(errorOf("$[?count(1) == 1]") == "count() needs nodes here: a query at 9");
+      assert(errorOf("$[?foo(@)]") == "unknown function foo at 3");
+      assert(errorOf("$[?length(@, @) == 1]") == "length() takes 1 argument, not 2 at 3");
+      assert(errorOf("$[?true]") == "a literal can't be a test; compare it with something at 3");
+      assert(errorOf("$['\\x']") == "invalid escape at 3");
+      assert(errorOf("$['\\uD800']") == "unpaired surrogate in \\u escape at 3");
+    }

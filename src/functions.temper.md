@@ -188,3 +188,45 @@ or null if the pattern isn't one. I-Regexp groups don't capture, so
     let valueOf(argument: FunctionArg): JsonSyntaxTree? {
       (argument as ValueArg orelse panic()).value
     }
+
+## Tests
+
+`length` counts Unicode scalar values, not UTF-16 code units or bytes.
+
+    test("length counts scalar values") {
+      assert(pathsOf("$[?length(@) == 2]", "[\"\u{1F600}\u{E9}\", \"ab\", \"abc\"]") == "$[0] $[1]");
+    }
+
+`match` and `search` take I-Regexps (RFC 9485): `match` must match the
+whole string, `search` any substring. `.` is any code point but `\n`
+and `\r`, so an astral character is one, and `^` and `$` are ordinary
+characters.
+
+    test("match is whole, search is anywhere") {
+      let texts = "[\"abc\", \"xabc\", \"abcx\", \"a\\nc\", \"ab\"]";
+      assert(pathsOf("$[?match(@, 'a.c')]", texts) == "$[0]");
+      assert(pathsOf("$[?search(@, 'a.c')]", texts) == "$[0] $[1] $[2]");
+      assert(pathsOf("$[?match(@, 'ab')]", "[\"ab\\n\", \"ab\"]") == "$[1]");
+      assert(pathsOf("$[?match(@, '.')]", "[\"\u{1F600}\", \"\\r\", \"\\n\", \"\u{2028}\", \"\u{E9}\"]") == "$[0] $[3] $[4]");
+      assert(pathsOf("$[?search(@, '^a|c$')]", "[\"^a\", \"c$\", \"ac\"]") == "$[0] $[1]");
+      assert(pathsOf("$[?match(@, '[a-c\\\\]]+x?')]", "[\"ab]c\", \"abx\", \"abd\", \"\"]") == "$[0] $[1]");
+    }
+
+A pattern that isn't an I-Regexp, from the query or the document,
+gives false, not an error: RFC 9535 only asks for false. So does one
+past the size cap, and, for now, a Unicode category like `\p{Lu}`,
+which the dialect rejects until `std/regex` has categories.
+
+    test("bad patterns give false") {
+      assert(pathsOf("$[?match(@, '[')]", "[\"[\"]") == "");
+      assert(pathsOf("$[?match(@, 'a{2,1}')]", "[\"aa\"]") == "");
+      assert(pathsOf("$[?!match(@, 'a{2,1}')]", "[\"aa\"]") == "$[0]");
+      assert(pathsOf("$[?search(@, '\\\\d')]", "[\"1\", \"\\\\d\"]") == "");
+      assert(pathsOf("$[?search(@, 'a{1001}')]", "[\"a\"]") == "");
+      assert(pathsOf("$[?match(@, 'a{0,1000}')]", "[\"aaa\", \"b\"]") == "$[0]");
+      assert(pathsOf("$[?match(@, '\\\\p{Lu}')]", "[\"A\", \"a\"]") == "");
+      assert(pathsOf("$[?match(@, null)]", "[\"a\"]") == "");
+      let fromDocument = "{\"p\": [\"a+\", \"(\", \"b\", 1], \"t\": \"aa\"}";
+      assert(pathsOf("$.p[?match($.t, @)]", fromDocument) == "$['p'][0]");
+      assert(pathsOf("$.p[?search('xbx', @)]", fromDocument) == "$['p'][2]");
+    }

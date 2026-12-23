@@ -3,7 +3,7 @@
 A JSONPath query, compiled once and run on any number of documents.
 Documents are `std/json` trees, as `parseJson` gives them.
 
-    let { JsonSyntaxTree } = import("std/json");
+    let { JsonSyntaxTree, JsonTextProducer, parseJson } = import("std/json");
 
 Rootling's errors share one root, `RootlingError`. A `JsonPathError`
 says why a query isn't valid, and where: its offset counts code points
@@ -163,3 +163,88 @@ lowercase hex, and everything else as itself.
       "0", "1", "2", "3", "4", "5", "6", "7",
       "8", "9", "a", "b", "c", "d", "e", "f",
     ];
+
+## Tests
+
+Rootling's own tests are in the files whose code they check, beside
+the [compliance suite](cts-tests.temper.md): the API, error offsets,
+normalized path escapes, exact number comparison, and choices RFC 9535
+leaves open. These helpers serve them all.
+
+Runs `query` on the JSON text `document`, giving the values as JSON
+text, then the paths.
+
+    let run(query: String, document: String): String {
+      let path = JsonPath.compile(query) orelse panic();
+      let nodes = path.nodes(parseJson(document) orelse panic());
+      let values = nodes.join(",") { n => jsonText(n.value) };
+      let paths = nodes.join(" ") { n => n.path.toString() };
+      "[${values}] ${paths}"
+    }
+
+    let jsonText(tree: JsonSyntaxTree): String {
+      let producer = new JsonTextProducer();
+      tree.produce(producer);
+      producer.toJsonString() orelse panic()
+    }
+
+    let pathsOf(query: String, document: String): String {
+      let path = JsonPath.compile(query) orelse panic();
+      path.nodes(parseJson(document) orelse panic()).join(" ") { n => n.path.toString() }
+    }
+
+    let errorOf(query: String): String {
+      do { JsonPath.compile(query); panic() } catch (e) { e.toString() }
+    }
+
+### The API
+
+    test("values, first, and text") {
+      let path = JsonPath.compile("$.a[*]") orelse panic();
+      let document = parseJson("{\"a\": [1, \"x\"]}") orelse panic();
+      assert(path.text == "$.a[*]");
+      assert(path.values(document).join(",") { v => jsonText(v) } == "1,\"x\"");
+      // A local first: Java can't call a method on `x ?? panic()` (its
+      // ternary's type is Object).
+      let first = path.first(document) ?? panic();
+      assert(first.path.toString() == "$['a'][0]");
+      assert(path.first(parseJson("{}") orelse panic()) == null);
+    }
+
+    test("compiling a bad query throws") {
+      let offset = do { JsonPath.compile("$.a["); -1 } catch (e) { e.offset };
+      assert(offset == 4);
+      let message = do { JsonPath.compile("$.a["); "" } catch (e) { e.message };
+      assert(message == "unexpected end of query");
+    }
+
+### Normalized paths
+
+RFC 9535 §2.7 escapes names with `\b`, `\f`, `\n`, `\r`, `\t`, `\'`,
+and `\\`, other control characters as `\u00XX` in lowercase, and
+nothing else.
+
+    test("normalized path escapes") {
+      assert(run("$.*", "{\"a'b\\\\c\": 1}") == "[1] $['a\\'b\\\\c']");
+      assert(run("$.*", "{\"\\b\\f\\n\\r\\t\": 1}") == "[1] $['\\b\\f\\n\\r\\t']");
+      assert(run("$.*", "{\"\\u0000\\u000b\\u001F\\u007f\": 1}") == "[1] $['\\u0000\\u000b\\u001f\u{7F}']");
+      assert(run("$.*", "{\"\\\"/\u{E9}\u{1F600}\": 1}") == "[1] $['\"/\u{E9}\u{1F600}']");
+      assert(run("$[-1]", "[1, 2]") == "[2] $[1]");
+    }
+
+### The README's example
+
+    test("README example") {
+      let document = parseJson("""
+        "{"store": {"book": [{"title": "Moby Dick", "price": 8.99},
+        "                    {"title": "Ulysses", "price": 21}]}}
+      ) orelse panic();
+      let cheap = JsonPath.compile("$.store.book[?@.price < 10].title") orelse panic();
+      let nodes = cheap.nodes(document);
+      assert(nodes.length == 1);
+      assert(jsonText(nodes[0].value) == "\"Moby Dick\"");
+      assert(nodes[0].path.toString() == "$['store']['book'][0]['title']");
+      assert(errorOf("$.store.book[?length(@.*) > 1]") == "length() needs a value here, so a singular query at 21");
+      let moby = JsonPath.compile("$.store.book[?search(@.title, '[Dd]ick')].price") orelse panic();
+      assert(moby.values(document).join(",") { v => jsonText(v) } == "8.99");
+    }

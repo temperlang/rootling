@@ -228,3 +228,19 @@ the expression is true, each in turn the current node, `@` (§2.3.5).
         }
       }
     }
+
+## Tests
+
+RFC 9535 assumes member names are unique. When they aren't, Rootling
+sees only the last of each name, everywhere.
+
+    test("duplicate member names") {
+      let doubled = "{\"a\": 1, \"a\": 2}";
+      assert(run("$.a", doubled) == "[2] $['a']");
+      assert(run("$.*", doubled) == "[2] $['a']");
+      assert(run("$..*", doubled) == "[2] $['a']");
+      assert(run("$[?length(@) == 1]", "[{\"a\": 1, \"a\": 2}]") == "[{\"a\":1,\"a\":2}] $[0]") {
+        run("$[?length(@) == 1]", "[{\"a\": 1, \"a\": 2}]")
+      };
+      assert(pathsOf("$[?@ == $[1]]", "[{\"a\": 1, \"a\": 2}, {\"a\": 2}]") == "$[0] $[1]");
+    }
