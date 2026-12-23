@@ -115,6 +115,12 @@ examples, checking the playground against the tours' output (see
     uv run site/build.py
     python3 -m http.server --bind 127.0.0.1 -d site/build
 
+[Benchmarks](docs/benchmarks.md) compare Rootling with each
+language's usual JSONPath libraries, checking their answers first (see
+[bench](bench/README.md)):
+
+    uv run scripts/bench.py [LANGUAGE ...]
+
 CI ([test.yml](.github/workflows/test.yml)) runs the tests and the
 tours on every backend, with Temper's compiler at a pinned commit, and
 builds the site, publishing it to GitHub Pages from main.

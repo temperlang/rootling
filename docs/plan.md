@@ -70,6 +70,9 @@ Out of 1.0: JSON Patch, query plus update, non-RFC extensions
    *Tours done* (2026-12-18): `jpath`, a `jq`-like command, in all
    seven languages, with the site's section examples beside it
    ([demos](../demos/README.md)).
+   *Benchmarks done* (2026-12-22): against the usual libraries in each
+   language, values checked first, with each library's score on the
+   suite ([benchmarks](benchmarks.md)).
 4. **Maybe:** JSON Patch, adapters for hosts' own JSON values, and
    query plus update.
 

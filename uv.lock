@@ -1,0 +1,96 @@
+version = 1
+revision = 3
+requires-python = ">=3.11"
+
+[[package]]
+name = "jsonpath-ng"
+version = "1.18.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/ad/cc/b4243831f3198f07f20a31342a78a21f8160d740b44886b63c0e8d55395c/jsonpath_ng-1.18.0.tar.gz", hash = "sha256:ea3d8ccfa32f16061d78faaae4a159078817a11be64ddd46481f4ff36d2b5be4", size = 124374, upload-time = "2026-12-14T18:28:54.284Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/d6/77/626489efc6c6773bea612b93f9b8b4e817789c47251ec43a140948bb44f5/jsonpath_ng-1.18.0-py3-none-any.whl", hash = "sha256:9ac6c390bb4119d82504c047d430fb8785cb135458e5a1c2874a4246fa900f6a", size = 85212, upload-time = "2026-12-14T18:28:53.037Z" },
+]
+
+[[package]]
+name = "python-jsonpath"
+version = "2.4.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/1a/d6/86e81dcadcf0f193c9c71824585cde49f95f730a4dbb3e3619ad4eedad06/python_jsonpath-2.4.1.tar.gz", hash = "sha256:eab90438ac15df828449a91f43c01311936f1e898042f6afef8797d62c35acb6", size = 55419, upload-time = "2026-12-13T09:41:40.749Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/ec/a4/683c71d2bbd921e322a410257a04eb5233d252d7f4e4cb62e403478e4a5d/python_jsonpath-2.4.1-py3-none-any.whl", hash = "sha256:1a5e005a6e0bde823b24dacf1d3fbdf9572c220763aaf08456f2fc4ea17725d3", size = 69444, upload-time = "2026-12-13T09:41:39.382Z" },
+]
+
+[[package]]
+name = "rootling"
+version = "0.1.0"
+source = { editable = "temper.out/py/rootling" }
+dependencies = [
+    { name = "temper-core" },
+    { name = "temper-regex-parser" },
+    { name = "temper-std" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "temper-core", specifier = "==0.7.0.dev0" },
+    { name = "temper-regex-parser", specifier = "==0.4.0" },
+    { name = "temper-std", specifier = "==0.7.0.dev0" },
+]
+
+[[package]]
+name = "rootling-scripts"
+version = "0.0.0"
+source = { virtual = "." }
+
+[package.dev-dependencies]
+bench = [
+    { name = "jsonpath-ng" },
+    { name = "python-jsonpath" },
+    { name = "rootling" },
+    { name = "temper-core" },
+    { name = "temper-regex-parser" },
+    { name = "temper-std" },
+]
+
+[package.metadata]
+
+[package.metadata.requires-dev]
+bench = [
+    { name = "jsonpath-ng", specifier = "==1.18.0" },
+    { name = "python-jsonpath", specifier = "==2.4.1" },
+    { name = "rootling", editable = "temper.out/py/rootling" },
+    { name = "temper-core", editable = "temper.out/py/temper-core" },
+    { name = "temper-regex-parser", editable = "temper.out/py/temper-regex-parser" },
+    { name = "temper-std", editable = "temper.out/py/std" },
+]
+
+[[package]]
+name = "temper-core"
+version = "0.7.0.dev0"
+source = { editable = "temper.out/py/temper-core" }
+
+[[package]]
+name = "temper-regex-parser"
+version = "0.4.0"
+source = { editable = "temper.out/py/temper-regex-parser" }
+dependencies = [
+    { name = "temper-core" },
+    { name = "temper-std" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "temper-core", specifier = "==0.7.0.dev0" },
+    { name = "temper-std", specifier = "==0.7.0.dev0" },
+]
+
+[[package]]
+name = "temper-std"
+version = "0.7.0.dev0"
+source = { editable = "temper.out/py/std" }
+dependencies = [
+    { name = "temper-core" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "temper-core", specifier = "==0.7.0.dev0" }]
