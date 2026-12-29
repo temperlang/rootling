@@ -20,7 +20,7 @@ if it's skipped, and as JSON text the document, the allowed results
 (a list of lists of values), and their paths (a list of lists of
 strings).
 
-    let { JsonSyntaxTree, JsonArray, JsonString, JsonTextProducer, parseJson } = import("std/json");
+    let { JsonSyntaxTree, JsonArray, JsonString, parseJson } = import("std/json");
 
     test("JSONPath Compliance Test Suite") {
       let data = ctsData();
@@ -81,11 +81,7 @@ What's wrong with a case, or the empty string when it passes.
       "gave ${actual} at ${actualPaths}"
     }
 
-    let jsonText(tree: JsonSyntaxTree): String {
-      let producer = new JsonTextProducer();
-      tree.produce(producer);
-      producer.toJsonString() orelse panic()
-    }
+`jsonText` is query.temper.md's test helper.
 
 The data, built in chunks, since one function holding it all is too
 big for the JVM, whose methods can't pass 64 KB of bytecode.
