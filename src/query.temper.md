@@ -94,11 +94,11 @@ public types, since C# makes Temper's private constructors public.
 A node is a value and where it is in its document: the node it's a
 member or element of, and its name there or its index. Paths are built
 from those links only when asked for. `hostValue` is the value as its
-navigator walks it (for a `std/json` tree, the same as `value`).
+`navigator` walks it (for a `std/json` tree, the same as `value`).
 
     export class LocatedNode(
       public hostValue: AnyValue,
-      private navigator: JsonNavigator,
+      public navigator: JsonNavigator,
       private parent: LocatedNode?,
       private name: String?,
       private index: Int,
@@ -109,13 +109,17 @@ navigator walks it (for a `std/json` tree, the same as `value`).
       /** Where the node is, from the document's root. */
       public get path(): NormalizedPath {
         let elements = new ListBuilder<PathElement>();
-        var node = this;
+        var name = this.name;
+        var index = this.index;
+        var next = parent;
         while (true) {
-          let up = node.parent;
+          let up = next;
           if (up == null) { break; }
-          let name = node.name;
-          elements.add(if (name != null) { new NameElement(name) } else { new IndexElement(node.index) });
-          node = up;
+          let n = name;
+          elements.add(if (n != null) { new NameElement(n) } else { new IndexElement(index) });
+          name = up.name;
+          index = up.index;
+          next = up.parent;
         }
         elements.reverse();
         new NormalizedPath(elements.toList())

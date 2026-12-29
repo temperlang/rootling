@@ -81,7 +81,7 @@ LANGUAGES = {
         # The generated packages find each other in node_modules, where
         # `npm ci` links them.
         "run": ["node", "--preserve-symlinks", "--expose-gc", "bench.js"],
-        "libraries": ["rootling", "jsonpath-plus"],
+        "libraries": ["rootling", "rootling-host", "jsonpath-plus"],
         # No compiled query to time: it caches each path by its text.
         "no_compile": ["jsonpath-plus"],
         "warmup_ms": 1000,

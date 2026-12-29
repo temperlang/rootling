@@ -1,11 +1,13 @@
 # Querying host values (design note)
 
 Open question 5 in the [plan](plan.md). Prototyped on 2026-12-29 in
-two rounds. The first ran trees through the navigator over the 1.5x
+three rounds. The first ran trees through the navigator over the 1.5x
 budget on JavaScript; the second, with cheaper steps, came within it
 on every backend measured and is merged: queries walk documents
 through a `JsonNavigator` (`src/navigator.temper.md`), and Python's
-own values through an experimental connected one.
+own values through an experimental connected one. The third has
+functions read their arguments through the navigator too, and adds a
+connected navigator for JavaScript's own values.
 
 ## The problem
 
@@ -81,8 +83,9 @@ serde_json, or nlohmann would land on every user.
   `JsonElement` keeps all, so its adapter must give only the last, as
   Rootling does (open question 6).
 - **Numbers:** JS has only doubles, so 2^53 + 1 is lost when parsed, not
-  queried; Python ints and Jackson's `BigDecimal` exceed 64 bits and go
-  as decimal text; serde's `arbitrary_precision` likewise.
+  queried ([JavaScript](#javascript)); Python ints and Jackson's
+  `BigDecimal` exceed 64 bits and go as decimal text; serde's
+  `arbitrary_precision` likewise.
 - **Order:** results follow the host's member order, which RFC 9535
   leaves open: JS puts integer-like keys first, serde without
   `preserve_order` sorts keys, and Lua tables have no order. "Same
@@ -96,8 +99,8 @@ serde_json, or nlohmann would land on every user.
 ## Recommendation
 
 Done: the engine is generic over a navigator, as round two kept trees
-within the budget. Next, `@connected` navigators for other hosts with
-built-in JSON values (JavaScript, C#'s in-box `System.Text.Json`),
+within the budget, and JavaScript and Python have connected navigators
+(round three). Next, perhaps one for C#'s in-box `System.Text.Json`,
 with the tree as the fallback, and host-written adapters as optional
 files for third-party models (Jackson, serde_json, nlohmann, Lua
 libraries). The tree API stays as it was. Python's navigator stays
@@ -201,5 +204,71 @@ navigators again, the same 4 failing.
 
 **Not done.** Slices and index lookups still test the array's class
 once per element they read; a `forEachElement` over a range could
-spare that. Functions still take trees, so `length()` on a host value
-copies it. Faster `std/json` parsing would still help every host.
+spare that. Functions still took trees, so `length()` on a host value
+copied it (done in round three). Faster `std/json` parsing would still
+help every host.
+
+## Round three (2026-12-29)
+
+**Functions read nodes.** A `ValueArg` is now a node and its navigator,
+`ValueArg(node, navigator)`, or Nothing, so built-in functions and
+extensions read a host value in place: `kind`, then `stringOf`,
+`arrayLength`, and so on, through `navigator`. `value` still copies it
+into a tree, for functions that want one, and `ValueArg.ofTree(tree)`,
+with null for Nothing, replaces `new ValueArg(tree)`. A function's
+value result keeps its navigator, so `value()` gives back the host's
+node, uncopied, and comparisons read it with that navigator.
+`LocatedNode.navigator` is public, for extensions that pass a node on.
+Breaking for extensions that build values (`new ValueArg(tree)`
+becomes `ValueArg.ofTree(tree)`); reading `.value` works as before.
+
+**JavaScript.** `HostJsonNavigator` is connected for JavaScript too
+(`src/_connected.js`), over what `JSON.parse` gives. It differs from
+trees in its numbers and member order:
+
+- Every number is a double. Whole ones up to 2^53 - 1 are integers,
+  others doubles, so `1` and `1.0` are one value, as RFC 9535 has it.
+  `JSON.parse` rounds 9007199254740993 to the double 2^53 before
+  Rootling sees it, so `$[?@ == 9007199254740993]` selects it from a
+  tree but not from parsed JavaScript, while `== 9007199254740992`
+  does; comparisons are still exact, of the value the host holds.
+  `bigint`s, as a reviver might give, are integers, as number text
+  past 64 bits.
+- Repeated names keep the last, as Rootling's trees do.
+- Members come in JavaScript's order: integer-like names first, in
+  numeric order, then the rest as written.
+- Only own members count, so `$.constructor` selects nothing.
+
+**Query speed on trees,** today's engine over round two's, as before
+(19 queries, medium and large documents, geometric mean per round):
+
+| Language | Rounds | Slowest queries |
+|---|---|---|
+| Java | 0.97 | 1.2 (`filter-or`, medium) |
+| JavaScript | 1.00, 1.01 | 1.6 (`descendant-filter`, medium; 1.00 run in one process) |
+| Python | 0.99, 1.00 | 1.25 (`filter-nested`, large) |
+| Rust | 0.97, 0.99 | 1.3 (`filter-compare`, large) |
+
+One round on the final build for Java, Python, and Rust, two for
+JavaScript, plus one each on a build whose `length` tested the kind
+first (Python's `length` 1.5 times; arrays are now tested first).
+Single queries vary by a few tenths between rounds.
+
+**Host values over trees,** the host navigator's time over the tree's:
+JavaScript 0.46 to 0.47, Python 0.74 to 0.77 (geometric means), with
+`length()` now 0.5 to 0.9 instead of round two's 2.5 to 3.2. The compliance suite passes
+749 of 753 through the tree and both host navigators, the same 4
+failing.
+
+**JavaScript end to end,** loading the large document (2.6 MB) and one
+query, median milliseconds of 11 (Node 24):
+
+| Query | `parseJson` + query | `JSON.parse` + host | jsonpath-plus |
+|---|---|---|---|
+| `$.store.name` | 120 | 15 | 14 |
+| `$.products[?(@.price < 20)].sku` | 124 | 17 | 16 |
+| `$.orders[?(@.items[?(@.qty > 4)])].id` | 145 | 24 | 33 |
+| `$..*` | 222 | 66 | 113 |
+| `$.orders[?(length(@.items) > 3)].id` | 151 | 24 | none (no `length`) |
+
+`JSON.parse` alone took 14 ms, and `parseJson` 118 to 138.

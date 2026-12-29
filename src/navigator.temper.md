@@ -178,13 +178,21 @@ Any navigator's node as a tree, copied deeply.
 ## Host values
 
 `HostJsonNavigator` walks the host language's own JSON values, where
-it has a usual model for them. **Experimental**, and for Python only
-so far: dicts, lists, `str`, `int`, `float`, `bool`, and `None`, as
-`json.loads` gives them, with `int`s past 64 bits as number text.
-Elsewhere, and in the interpreter, it walks `std/json` trees, as
-`JsonTreeNavigator` does.
+it has a usual model for them. **Experimental**, and for JavaScript and
+Python only so far:
 
-    @connected(["py"])
+- JavaScript: plain objects, arrays, strings, numbers, booleans, and
+  `null`, as `JSON.parse` gives them; whole numbers up to 2^53 - 1 are
+  integers, other numbers doubles, and `bigint`s integers too, as
+  number text past 64 bits.
+- Python: dicts, lists, `str`, `int`, `float`, `bool`, and `None`, as
+  `json.loads` gives them, with `int`s past 64 bits as number text.
+
+Elsewhere, and in the interpreter, it walks `std/json` trees, as
+`JsonTreeNavigator` does. See [host values](../docs/host-values.md)
+for how each host's values differ from trees.
+
+    @connected(["js", "py"])
     export class HostJsonNavigator extends JsonNavigator {
       public kind(node: AnyValue): Int { jsonTreeNavigator.kind(node) }
       public memberOr(node: AnyValue, name: String, missing: AnyValue): AnyValue {
@@ -218,6 +226,8 @@ node, and `value` copies it into a `std/json` tree.
     let fake(kind: Int, text: String): Fake { new Fake(kind, text, [], []) }
 
     class FakeNavigator extends JsonNavigator {
+      /** How many times a node was copied into a tree. */
+      public var copies: Int = 0;
       public kind(node: AnyValue): Int { (node as Fake orelse panic()).kind }
       public memberOr(node: AnyValue, name: String, missing: AnyValue): AnyValue {
         let f = node as Fake orelse panic();
@@ -250,7 +260,10 @@ node, and `value` copies it into a `std/json` tree.
       public int64Of(node: AnyValue): Int64 { (node as Fake orelse panic()).text.toInt64() orelse panic() }
       public float64Of(node: AnyValue): Float64 { (node as Fake orelse panic()).text.toFloat64() orelse panic() }
       public numberTextOf(node: AnyValue): String { (node as Fake orelse panic()).text }
-      public toTree(node: AnyValue): JsonSyntaxTree { treeOf(this, node) }
+      public toTree(node: AnyValue): JsonSyntaxTree {
+        copies += 1;
+        treeOf(this, node)
+      }
     }
 
     test("a navigator of a program's own") {
@@ -281,10 +294,25 @@ node, and `value` copies it into a `std/json` tree.
       assert(pathsIn("$.a[1,-1]") == "$['a'][1] $['a'][4]");
       assert(pathsIn("$[?@ == $.b]") == "$['b']");
       assert(pathsIn("$[?@.c == $.b.c && count(@.*) == 1]") == "$['b']");
+      // Functions read their arguments through the navigator, without
+      // copying them into trees, built-ins and extensions alike.
+      assert(pathsIn("$[?length(@) == 1]") == "$['b']");
+      assert(pathsIn("$.a[?match(@, 'x') || search(@, 'x')]") == "$['a'][1]");
+      assert(pathsIn("$[?value(@.c) == 'y']") == "$['b']");
+      assert(pathsIn("$[?value(@.*) == $.b.c]") == "$['b']");
+      assert(pathsIn("$[?length(value(@.c)) == 1]") == "$['b']");
+      let pathsWithIn(query: String): String {
+        (JsonPath.compileWith(query, testExtensions()) orelse panic()).nodesIn(document, navigator).join(" ") { n => n.path.toString() }
+      }
+      assert(pathsWithIn("$[?first(@.*) == 'y']") == "$['b']");
+      assert(pathsWithIn("$.a[?is_string(@)]") == "$['a'][1]");
+      assert(pathsWithIn("$[?is_string(first(@.*))]") == "$['b']");
+      assert(navigator.copies == 0);
       let values = (JsonPath.compile("$.b.c") orelse panic()).valuesIn(document, navigator);
       assert((values[0] as Fake orelse panic()).text == "y");
       let node = (JsonPath.compile("$.b") orelse panic()).nodesIn(document, navigator)[0];
       assert(jsonText(node.value) == "{\"c\":\"y\"}");
+      assert(navigator.copies == 1);
     }
 
 The tree navigator gives what `nodes` and `values` give.

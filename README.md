@@ -60,7 +60,7 @@ class FirstFunction extends JsonPathFunction {
   public get result(): FunctionType { FunctionType.value }
   public call(arguments: List<FunctionArg>): FunctionArg {
     let nodes = (arguments[0] as NodesArg orelse panic()).nodes;
-    new ValueArg(if (nodes.isEmpty) { null } else { nodes[0].value })
+    if (nodes.isEmpty) { ValueArg.ofTree(null) } else { new ValueArg(nodes[0].hostValue, nodes[0].navigator) }
   }
 }
 
@@ -68,6 +68,11 @@ let extensions = new JsonPathExtensions([new FirstFunction()]) orelse panic();
 JsonPath.compileWith("$[?first(@.*) == 'x']", extensions);  // fine
 JsonPath.compileWith("$[?first(1) == 'x']", extensions);    // throws: first() needs nodes here
 ```
+
+A value argument is a node as its document's navigator has it, read
+through `navigator` (`kind`, `stringOf`, and so on) without copying,
+or Nothing (`isNothing`); `value` copies it into a `std/json` tree, and
+`ValueArg.ofTree` makes one of a tree.
 
 Every result node's path converts to a JSON Pointer, which parses,
 formats (also as a URI fragment), and resolves:
@@ -90,10 +95,12 @@ C++ and Rust, gives it as the error of its result.
 
 Queries walk documents through a `JsonNavigator`, of which `std/json`
 trees are one, so `nodesIn(document, navigator)` and `valuesIn` query
-a program's own JSON model in place. In Python, `HostJsonNavigator`
-walks what `json.loads` gives, with no `parseJson` first, which on big
-documents is most of a query's time. It's experimental; see [host
-values](docs/host-values.md).
+a program's own JSON model in place. In JavaScript and Python,
+`HostJsonNavigator` walks what `JSON.parse` or `json.loads` gives, with
+no `parseJson` first, which on big documents is most of a query's
+time. It's experimental; see [host values](docs/host-values.md) for
+how host values differ from trees (JavaScript's numbers are all
+doubles, for one).
 
 A [tour](demos/README.md), `jpath`, a small `jq`-like command, uses
 Rootling from each language, with identical output.

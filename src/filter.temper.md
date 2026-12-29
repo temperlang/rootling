@@ -71,18 +71,34 @@ here, not null, since a navigator's nodes may be null.
     let opGt = 4;
     let opGe = 5;
 
-    class CompareExpr(
-      private op: Int,
-      private left: ValueExpr,
-      private right: ValueExpr,
-    ) extends LogicalExpr {
+    class CompareExpr extends LogicalExpr {
+      private op: Int;
+      private left: ValueExpr;
+      private right: ValueExpr;
+      private leftCall: FunctionCall?;
+      private rightCall: FunctionCall?;
+
+      public constructor(op: Int, left: ValueExpr, right: ValueExpr) {
+        this.op = op;
+        this.left = left;
+        this.right = right;
+        this.leftCall = left.call;
+        this.rightCall = right.call;
+      }
+
+A function's value brings its own navigator, so it's read apart.
+
       public test(run: Run, current: LocatedNode): Boolean {
-        let a = left.valueOf(run, current);
-        let b = right.valueOf(run, current);
-        let na = left.navigatorOf(run);
-        let nb = right.navigatorOf(run);
-        let ka = left.kindOf(na, a);
-        let kb = right.kindOf(nb, b);
+        let lc = leftCall;
+        let la = if (lc == null) { null } else { lc.valueOf(run, current) };
+        let a = if (la == null) { left.valueOf(run, current) } else { la.node };
+        let na = if (la == null) { left.navigatorOf(run) } else { la.navigator };
+        let ka = if (la == null) { left.kindOf(na, a) } else { la.kind };
+        let rc = rightCall;
+        let rb = if (rc == null) { null } else { rc.valueOf(run, current) };
+        let b = if (rb == null) { right.valueOf(run, current) } else { rb.node };
+        let nb = if (rb == null) { right.navigatorOf(run) } else { rb.navigator };
+        let kb = if (rb == null) { right.kindOf(nb, b) } else { rb.kind };
         when (op) {
           opEq -> sameValue(na, ka, a, nb, kb, b);
           opNe -> !sameValue(na, ka, a, nb, kb, b);
@@ -95,11 +111,11 @@ here, not null, since a navigator's nodes may be null.
     }
 
 Each side is read by its own navigator: the run's for a query,
-`std/json`'s for a literal or a function's result. A literal's kind
-is known when the query compiles.
+`std/json`'s for a literal, and a function's result's own. A literal's
+kind is known when the query compiles.
 
 A comparable is a literal, a singular query, or a function that gives
-a value.
+a value, which is read through its `call`, not `valueOf`.
 
     interface ValueExpr {
       public valueOf(run: Run, current: LocatedNode): AnyValue;
@@ -107,6 +123,7 @@ a value.
       public kindOf(navigator: JsonNavigator, value: AnyValue): Int {
         if (value is Nothing) { kindNothing } else { navigator.kind(value) }
       }
+      public get call(): FunctionCall? { null }
     }
 
     class LiteralValue extends ValueExpr {
@@ -130,11 +147,10 @@ a value.
       public navigatorOf(run: Run): JsonNavigator { run.navigator }
     }
 
-    class FunctionValue(private call: FunctionCall) extends ValueExpr {
-      public valueOf(run: Run, current: LocatedNode): AnyValue {
-        let result = call.evaluate(run, current);
-        if (result is ValueArg) { result.value ?? nothing } else { nothing }
-      }
+    class FunctionValue(private function: FunctionCall) extends ValueExpr {
+      // Never called: comparisons and arguments read `call`.
+      public valueOf(run: Run, current: LocatedNode): AnyValue { panic() }
+      public get call(): FunctionCall? { function }
     }
 
 ## Function calls
@@ -154,16 +170,26 @@ Its name and result type are as the query compiled them.
         for (let argument of arguments) { values.add(argument.evaluate(run, current)); }
         function.call(values.toList())
       }
+
+A value function's result, or Nothing if it gave something else.
+
+      public valueOf(run: Run, current: LocatedNode): ValueArg {
+        let result = evaluate(run, current);
+        if (result is ValueArg) { result } else { ValueArg.ofTree(null) }
+      }
     }
 
     interface ArgumentExpr {
       public evaluate(run: Run, current: LocatedNode): FunctionArg;
     }
 
+A value is passed as its navigator has it, uncopied.
+
     class ValueArgument(private value: ValueExpr) extends ArgumentExpr {
       public evaluate(run: Run, current: LocatedNode): FunctionArg {
-        let found = value.valueOf(run, current);
-        new ValueArg(if (found is Nothing) { null } else { value.navigatorOf(run).toTree(found) })
+        let call = value.call;
+        if (call != null) { return call.valueOf(run, current); }
+        new ValueArg(value.valueOf(run, current), value.navigatorOf(run))
       }
     }
 

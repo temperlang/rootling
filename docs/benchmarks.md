@@ -142,8 +142,9 @@ ms in JavaScript (15 ms for `JSON.parse`), 251 ms in Rust (28 ms for
 serde_json), 2.3 s in Python (30 ms for `json`, which is C), 222 ms in
 C++, and 3.2 s in Lua. Loading isn't in the comparisons above, but in
 Python a program that loads a document to run one query spends most of
-its time loading. Faster `std/json` parsing, or adapters that query
-the host's own JSON values (plan item 4), would close this.
+its time loading. Faster `std/json` parsing would close this, as
+does, in JavaScript and Python, querying the host's own values through
+`HostJsonNavigator` ([host values](host-values.md)).
 
 ### Memory
 

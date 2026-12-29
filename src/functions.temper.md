@@ -4,7 +4,7 @@ RFC 9535 §2.4 gives filters five functions, and lets programs add
 their own, function extensions, each with declared parameter and
 result types, which a query must use correctly to compile (§2.4.3).
 
-    let { JsonSyntaxTree, JsonString, JsonArray, JsonObject, JsonInt32, parseJson } = import("std/json");
+    let { JsonSyntaxTree, JsonString, JsonObject, JsonInt32, parseJson } = import("std/json");
     let { Regex, entire } = import("std/regex");
     let { parseIRegexp } = import("../deps/temper-regex-parser/iregexp");
 
@@ -42,13 +42,39 @@ nodes (NodesType).
       }
     }
 
-An argument or a result, of the type its parameter declares. A value
-of null is Nothing: no value at all, as a singular query that selects
-no node gives.
+An argument or a result, of the type its parameter declares.
 
     export sealed interface FunctionArg {}
 
-    export class ValueArg(public value: JsonSyntaxTree?) extends FunctionArg {}
+A value is a node as its navigator has it, so a function reads a host
+value in place, as queries do, through `navigator`: `kind`, then
+`stringOf`, `arrayLength`, and so on. Or it's Nothing, no value at
+all, as a singular query that selects no node gives. `ValueArg.ofTree`
+makes one of a `std/json` tree, or Nothing of null, and `value` copies
+any back into a tree, or gives null for Nothing.
+
+    export class ValueArg(
+      /** The node, as `navigator` walks it; unless `isNothing`. */
+      public node: AnyValue,
+      public navigator: JsonNavigator,
+    ) extends FunctionArg {
+      /** A tree's value, or Nothing for null. */
+      public static ofTree(value: JsonSyntaxTree?): ValueArg {
+        new ValueArg(value ?? nothing, jsonTreeNavigator)
+      }
+
+      public get isNothing(): Boolean { node is Nothing }
+
+      /** The node's kind, as `JsonNavigator.kind` gives it, or `kindNothing`. */
+      public get kind(): Int {
+        if (node is Nothing) { kindNothing } else { navigator.kind(node) }
+      }
+
+      /** The node as a `std/json` tree, copied unless it is one, or null for Nothing. */
+      public get value(): JsonSyntaxTree? {
+        if (node is Nothing) { null } else { navigator.toTree(node) }
+      }
+    }
 
     export class LogicalArg(public value: Boolean) extends FunctionArg {}
 
@@ -135,26 +161,35 @@ else (§2.4.4).
       public get result(): FunctionType { FunctionType.value }
 
       public call(arguments: List<FunctionArg>): FunctionArg {
-        let value = (arguments[0] as ValueArg orelse panic()).value;
-        let length = if (value is JsonString) {
-          codePointCount(value.content)
-        } else if (value is JsonArray) {
-          value.elements.length
-        } else if (value is JsonObject) {
-          countMembers(value)
-        } else {
-          -1
-        };
-        if (length < 0) { return new ValueArg(null); }
-        // Typed first: Rust can't yet upcast a class straight to a
-        // nullable interface (JsonInt32 to JsonSyntaxTree?).
-        let tree: JsonSyntaxTree = new JsonInt32(length);
-        new ValueArg(tree)
+        let value = arguments[0] as ValueArg orelse panic();
+        if (value.isNothing) { return value; }
+        let navigator = value.navigator;
+        let node = value.node;
+        // Arrays first, the commonest, with one test.
+        var length = navigator.arrayLength(node);
+        if (length < 0) {
+          length = when (navigator.kind(node)) {
+            kindString -> codePointCount(navigator.stringOf(node));
+            kindObject -> navigator.memberCount(node);
+            else -> -1;
+          };
+        }
+        if (length < 0) { return ValueArg.ofTree(null); }
+        intArg(length)
       }
     }
 
     let codePointCount(s: String): Int {
       s.countBetween(String.begin, s.end)
+    }
+
+A function's integer result.
+
+    let intArg(n: Int): ValueArg {
+      // Typed first: Rust can't yet upcast a class straight to a
+      // nullable interface (JsonInt32 to JsonSyntaxTree?).
+      let tree: JsonSyntaxTree = new JsonInt32(n);
+      ValueArg.ofTree(tree)
     }
 
 Members with repeated names count once, as [selectors](select.temper.md)
@@ -176,8 +211,7 @@ see them.
       public get result(): FunctionType { FunctionType.value }
 
       public call(arguments: List<FunctionArg>): FunctionArg {
-        let tree: JsonSyntaxTree = new JsonInt32((arguments[0] as NodesArg orelse panic()).nodes.length);
-        new ValueArg(tree)
+        intArg((arguments[0] as NodesArg orelse panic()).nodes.length)
       }
     }
 
@@ -191,7 +225,7 @@ exactly one (§2.4.8).
 
       public call(arguments: List<FunctionArg>): FunctionArg {
         let nodes = (arguments[0] as NodesArg orelse panic()).nodes;
-        new ValueArg(if (nodes.length == 1) { nodes[0].value } else { null })
+        if (nodes.length == 1) { new ValueArg(nodes[0].hostValue, nodes[0].navigator) } else { ValueArg.ofTree(null) }
       }
     }
 
@@ -215,9 +249,9 @@ for now.
       public get result(): FunctionType { FunctionType.logical }
 
       public call(arguments: List<FunctionArg>): FunctionArg {
-        let pattern = valueOf(arguments[1]);
-        let regex = if (pattern is JsonString) { iRegexp(pattern.content, whole) } else { null };
-        new LogicalArg(matchesText(regex, valueOf(arguments[0])))
+        let pattern = textOf(arguments[1]);
+        let regex = if (pattern != null) { iRegexp(pattern, whole) } else { null };
+        new LogicalArg(matchesText(regex, arguments[0]))
       }
 
 A literal pattern, the usual case, compiles once, with the query: the
@@ -240,7 +274,7 @@ null for the others.
       public get result(): FunctionType { general.result }
 
       public call(arguments: List<FunctionArg>): FunctionArg {
-        new LogicalArg(matchesText(regex, valueOf(arguments[0])))
+        new LogicalArg(matchesText(regex, arguments[0]))
       }
     }
 
@@ -254,12 +288,17 @@ or null if the pattern isn't one. I-Regexp groups don't capture, so
       new Regex(if (whole) { entire(node) } else { node })
     }
 
-    let matchesText(regex: Regex?, text: JsonSyntaxTree?): Boolean {
-      regex != null && text is JsonString && regex.found(text.content)
+    let matchesText(regex: Regex?, argument: FunctionArg): Boolean {
+      if (regex == null) { return false; }
+      let text = textOf(argument);
+      text != null && regex.found(text)
     }
 
-    let valueOf(argument: FunctionArg): JsonSyntaxTree? {
-      (argument as ValueArg orelse panic()).value
+A value argument's string, or null if it isn't one.
+
+    let textOf(argument: FunctionArg): String? {
+      let value = argument as ValueArg orelse panic();
+      if (value.kind == kindString) { value.navigator.stringOf(value.node) } else { null }
     }
 
 ## Tests
@@ -304,6 +343,22 @@ which the dialect rejects until `std/regex` has categories.
       assert(pathsOf("$.p[?search('xbx', @)]", fromDocument) == "$['p'][2]");
     }
 
+A value argument is a node as its navigator has it, or Nothing, and
+gives a `std/json` copy only when asked for one.
+
+    test("value arguments") {
+      let none = ValueArg.ofTree(null);
+      assert(none.isNothing);
+      assert(none.kind == kindNothing);
+      assert(none.value == null);
+      let tree = parseJson("[1, \"a\"]") orelse panic();
+      let arg = ValueArg.ofTree(tree);
+      assert(!arg.isNothing);
+      assert(arg.kind == kindArray);
+      assert(arg.navigator.arrayLength(arg.node) == 2);
+      assert(jsonText(arg.value ?? panic()) == "[1,\"a\"]");
+    }
+
 ### Function extensions
 
 Some functions of a program's own, one for each way a type can be used:
@@ -314,10 +369,7 @@ value, a value into a logical value, and nodes into nodes.
       public get name(): String { "answer" }
       public get parameters(): List<FunctionType> { [] }
       public get result(): FunctionType { FunctionType.value }
-      public call(arguments: List<FunctionArg>): FunctionArg {
-        let tree: JsonSyntaxTree = new JsonInt32(42);
-        new ValueArg(tree)
-      }
+      public call(arguments: List<FunctionArg>): FunctionArg { intArg(42) }
     }
 
     class FirstFunction extends JsonPathFunction {
@@ -326,7 +378,7 @@ value, a value into a logical value, and nodes into nodes.
       public get result(): FunctionType { FunctionType.value }
       public call(arguments: List<FunctionArg>): FunctionArg {
         let nodes = (arguments[0] as NodesArg orelse panic()).nodes;
-        new ValueArg(if (nodes.isEmpty) { null } else { nodes[0].value })
+        if (nodes.isEmpty) { ValueArg.ofTree(null) } else { new ValueArg(nodes[0].hostValue, nodes[0].navigator) }
       }
     }
 
@@ -344,7 +396,7 @@ value, a value into a logical value, and nodes into nodes.
       public get parameters(): List<FunctionType> { [FunctionType.value] }
       public get result(): FunctionType { FunctionType.logical }
       public call(arguments: List<FunctionArg>): FunctionArg {
-        new LogicalArg((arguments[0] as ValueArg orelse panic()).value is JsonString)
+        new LogicalArg((arguments[0] as ValueArg orelse panic()).kind == kindString)
       }
     }
 
@@ -354,7 +406,7 @@ value, a value into a logical value, and nodes into nodes.
       public get result(): FunctionType { FunctionType.nodes }
       public call(arguments: List<FunctionArg>): FunctionArg {
         let nodes = (arguments[0] as NodesArg orelse panic()).nodes;
-        new NodesArg(nodes.filter { n => n.value is JsonString })
+        new NodesArg(nodes.filter { n => n.navigator.kind(n.hostValue) == kindString })
       }
     }
 
@@ -371,7 +423,7 @@ a value, which counts as Nothing.
     class NamedFunction(public name: String) extends JsonPathFunction {
       public get parameters(): List<FunctionType> { [] }
       public get result(): FunctionType { FunctionType.value }
-      public call(arguments: List<FunctionArg>): FunctionArg { new ValueArg(null) }
+      public call(arguments: List<FunctionArg>): FunctionArg { ValueArg.ofTree(null) }
     }
 
     let testExtensions(): JsonPathExtensions {

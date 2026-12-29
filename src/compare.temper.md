@@ -12,7 +12,8 @@ query's value is the run's.
 Kinds are each side's, or `kindNothing` for Nothing, which is equal
 only to Nothing and less than nothing.
 
-    let kindNothing = -1;
+    /** Nothing's kind, as `ValueArg.kind` gives it: no value at all. */
+    export let kindNothing = -1;
 
     let jsonEqual(na: JsonNavigator, a: AnyValue, nb: JsonNavigator, b: AnyValue): Boolean {
       sameValue(na, na.kind(a), a, nb, nb.kind(b), b)
