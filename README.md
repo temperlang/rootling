@@ -88,6 +88,13 @@ Every language calls it the same way: `JsonPath.compile(query)`, as
 throws a `JsonPathError` (`JsonPathException` in C# and Java) or, in
 C++ and Rust, gives it as the error of its result.
 
+Queries walk documents through a `JsonNavigator`, of which `std/json`
+trees are one, so `nodesIn(document, navigator)` and `valuesIn` query
+a program's own JSON model in place. In Python, `HostJsonNavigator`
+walks what `json.loads` gives, with no `parseJson` first, which on big
+documents is most of a query's time. It's experimental; see [host
+values](docs/host-values.md).
+
 A [tour](demos/README.md), `jpath`, a small `jq`-like command, uses
 Rootling from each language, with identical output.
 
@@ -113,7 +120,8 @@ Or on every backend:
 
 Source files in `src/` are literate Markdown: `query.temper.md` has
 the API and normalized paths, `parse.temper.md` the parser and type
-checks, `select.temper.md` segments and selectors, `filter.temper.md`
+checks, `select.temper.md` segments and selectors,
+`navigator.temper.md` how they read documents, `filter.temper.md`
 filter expressions, `compare.temper.md` comparisons, and
 `functions.temper.md` the functions. Each ends with tests of its own
 code, if any, using helpers from `query.temper.md`.

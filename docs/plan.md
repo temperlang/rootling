@@ -149,10 +149,11 @@ numbers against the RFC's text before anything public cites them.
 4. **Query plus update:** worth designing, or leave it out?
 5. **Host values:** an interface hosts implement (a navigator over
    `dict`s, Jackson, and serde trees), `@connected` adapters, or
-   `JsonSyntaxTree` only? See [host values](host-values.md):
-   prototyped, not merged: Python over its own values went from
-   seconds to milliseconds, but trees through the navigator ran 1.55x
-   slower on JavaScript, over the 1.5x budget.
+   `JsonSyntaxTree` only? See [host values](host-values.md): queries
+   now walk a `JsonNavigator`, with trees within the 1.5x budget on
+   every backend measured (1.0x to 1.35x), and Python over its own
+   values, experimental, goes from seconds to milliseconds. Open:
+   navigators for other hosts.
 6. **Repeated member names:** the last (as now), all, or the first?
 7. **Number edge cases:** NaN and infinities in host-built trees, and
    numeric tokens too large for a double: compare exactly by decimal

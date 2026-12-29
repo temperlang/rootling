@@ -1,9 +1,11 @@
 # Querying host values (design note)
 
-Open question 5 in the [plan](plan.md). Prototyped and measured on
-2026-12-29 (see [the prototype](#the-prototype-2026-12-29)), but not
-merged: on JavaScript, trees through the navigator ran over the 1.5x
-budget. This note is for deciding.
+Open question 5 in the [plan](plan.md). Prototyped on 2026-12-29 in
+two rounds. The first ran trees through the navigator over the 1.5x
+budget on JavaScript; the second, with cheaper steps, came within it
+on every backend measured and is merged: queries walk documents
+through a `JsonNavigator` (`src/navigator.temper.md`), and Python's
+own values through an experimental connected one.
 
 ## The problem
 
@@ -19,25 +21,29 @@ most of the work.
 
 ## A navigator
 
-The query engine would walk documents through an interface, with the
-`std/json` tree as one implementation, so there is still one engine:
+The query engine walks documents through an interface, with the
+`std/json` tree as one implementation, so there is still one engine.
+As merged (round two):
 
 ```temper
-export interface JsonNavigator<N> {
-  public kind(node: N): Int;                       // object, array, string, int, float, decimal text, true, false, null
-  public member(node: N, name: String): JsonFound<N>;  // found or not, never null for "missing"
-  public forEachMember(node: N, visit: fn (String, N): Void): Void;  // in the host's order
-  public element(node: N, index: Int): N;
-  public length(node: N): Int;                     // elements or members
-  public string(node: N): String;
-  public int64(node: N): Int64;                    // also float64(node), decimalText(node)
+export interface JsonNavigator {
+  public kind(node: AnyValue): Int;  // object, array, string, integer, float, number text, true, false, null
+  public memberOr(node: AnyValue, name: String, missing: AnyValue): AnyValue;  // missing if none, or not an object
+  public forMember(node: AnyValue, name: String, visit: ChildVisitor): Void;
+  public forEachChild(node: AnyValue, visit: ChildVisitor): Void;  // members or elements, in order
+  public arrayLength(node: AnyValue): Int;  // -1 if not an array
+  public element(node: AnyValue, index: Int): AnyValue;
+  public memberCount(node: AnyValue): Int;
+  public stringOf(node: AnyValue): String;  // also int64Of, float64Of, numberTextOf
+  public toTree(node: AnyValue): JsonSyntaxTree;
 }
 ```
 
-`JsonPath` would gain `nodesIn(document, navigator)`, giving nodes whose
-`value` is the host's own value, so results need no conversion back.
-Absence can't be `null`: Python's `None`, Lua's `cjson.null`, and
-serde's `Value::Null` are JSON null, so lookups say found or not.
+`JsonPath` has `nodesIn(document, navigator)` and `valuesIn`, giving
+nodes whose `hostValue` is the host's own value, so results need no
+conversion back. Absence can't be `null`: Python's `None`, Lua's
+`cjson.null`, and serde's `Value::Null` are JSON null, so lookups take
+a `missing` sentinel or a visitor.
 
 ## Who writes the adapters
 
@@ -67,9 +73,9 @@ serde_json, or nlohmann would land on every user.
 ## Costs and edge cases
 
 - **Speed:** each step is a call through the interface instead of a
-  field read on a known class. Expect queries somewhat slower than on
-  trees (to measure: a 1.5x budget), against loads 2 to 77 times
-  faster. Exact number comparison still needs the int, float, or
+  field read on a known class, so queries on trees are up to a third
+  slower ([round two](#round-two-2026-12-29)), against loads 2 to 77
+  times faster. Exact number comparison still needs the int, float, or
   decimal kind, which hosts know.
 - **Repeated names:** Python, JS, serde, and Jackson keep the last;
   `JsonElement` keeps all, so its adapter must give only the last, as
@@ -89,17 +95,16 @@ serde_json, or nlohmann would land on every user.
 
 ## Recommendation
 
-Make the engine generic over a navigator only once a prototype shows
-queries on trees within the 1.5x budget on every backend (the first
-didn't, on JavaScript; see below); then use `@connected` navigators
-for hosts with built-in JSON values (Python, JavaScript, C#'s in-box
-`System.Text.Json`), with the tree as the fallback, and ship
-host-written adapters as optional files for third-party models
-(Jackson, serde_json, nlohmann, Lua libraries). Not for 1.0: the tree
-API stays, and the generic engine can come later without breaking it.
-Faster `std/json` parsing helps every library and should come first.
+Done: the engine is generic over a navigator, as round two kept trees
+within the budget. Next, `@connected` navigators for other hosts with
+built-in JSON values (JavaScript, C#'s in-box `System.Text.Json`),
+with the tree as the fallback, and host-written adapters as optional
+files for third-party models (Jackson, serde_json, nlohmann, Lua
+libraries). The tree API stays as it was. Python's navigator stays
+experimental until it has users; faster `std/json` parsing still
+helps every library.
 
-## The prototype (2026-12-29)
+## Round one (2026-12-29)
 
 Built as sketched, with a few changes: nodes are `AnyValue`, not a type
 parameter, so one compiled query runs with any navigator (a literal is
@@ -152,10 +157,49 @@ With loading, on the large document (2.6 MB), median seconds:
 document a Python program already has goes from seconds to tens of
 milliseconds, faster than python-jsonpath except on the trivial query.
 
-**What next.** The payoff is large where the host parses JSON in
-native code, as Python's does; the cost falls on trees everywhere else.
-To keep one engine, trees through the navigator need to cost less on
-JavaScript (and Python): fewer type checks per step, for one, such as
-asking only for a node's container kind while walking. Faster
-`std/json` parsing would shrink the gap for every host without any of
-this.
+## Round two (2026-12-29)
+
+**The cause.** Profiling JavaScript (`node --cpu-prof`, `$..sku` on the
+large document) put half the time in Temper's JS type test, a
+`Symbol.hasInstance` that looks a class's key up the prototype chain;
+today's engine spends a third there. Round one's `kind` took up to 9
+such tests on a leaf, and selectors asked it at every step, then the
+navigator tested again inside `memberOr` or `element`.
+
+**The change.** Steps ask only what they need, and the navigator's own
+test is the only one: `memberOr`, `forMember`, and `forEachChild` do
+nothing for nodes they don't apply to, and `arrayLength` is -1 for
+anything but an array. A name selector visits its member through
+`forMember`, to spare a sentinel test per node; `forEachChild` gives a
+member's name or an element's index to one visitor, so wildcards,
+filters, and descendants make one call per node. `kind` is asked only
+by comparisons and copies, and tests leaves first. Walks stay callbacks, which round one found
+faster than index loops on JavaScript, as `element` must test the
+node's class each time.
+
+**Query speed on trees,** the generic engine's time over today's, as in
+round one (19 queries, medium and large documents, each run by both
+builds in turn; geometric mean per round of 3):
+
+| Language | Round two | Round one | Slowest queries |
+|---|---|---|---|
+| Java | 0.98 to 1.00 | 1.01 | 1.25 (descendants, medium) |
+| Lua | 1.18 to 1.33 | not measured | 1.9 (`filter-or`, medium) |
+| Rust | 1.22 | 1.30 | 1.6 (slice, wildcard) |
+| Python | 1.28 to 1.33 | 1.40 | 1.7 (`$..*`) |
+| JavaScript | 1.35 to 1.37 | 1.55 | 1.7 (slice, `filter-and`) |
+
+C# and C++ weren't measured. The machine was shared with other jobs,
+so single queries vary by a tenth or two between rounds.
+
+**Python over its own values,** through the connected navigator, over
+today's engine on trees: 1.00 to 1.07, but `length()` 2.5 to 3.2
+times, since its argument is copied into a tree. Its type tests now
+guard each step, as the contract asks, costing a few percent against
+round one's 0.98. The compliance suite passed 749 of 753 through both
+navigators again, the same 4 failing.
+
+**Not done.** Slices and index lookups still test the array's class
+once per element they read; a `forEachElement` over a range could
+spare that. Functions still take trees, so `length()` on a host value
+copies it. Faster `std/json` parsing would still help every host.

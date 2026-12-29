@@ -96,7 +96,7 @@ LANGUAGES = {
         "dir": ".",
         "build": [["uv", "sync", "-q", "--group", "bench"]],
         "run": [".venv/bin/python", "bench/py/bench.py"],
-        "libraries": ["rootling", "python-jsonpath", "jsonpath-ng"],
+        "libraries": ["rootling", "rootling-host", "python-jsonpath", "jsonpath-ng"],
     },
     "rust": {
         "dir": "bench/rust",

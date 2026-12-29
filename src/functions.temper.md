@@ -141,7 +141,7 @@ else (§2.4.4).
         } else if (value is JsonArray) {
           value.elements.length
         } else if (value is JsonObject) {
-          memberCount(value)
+          countMembers(value)
         } else {
           -1
         };
@@ -160,7 +160,7 @@ else (§2.4.4).
 Members with repeated names count once, as [selectors](select.temper.md)
 see them.
 
-    let memberCount(object: JsonObject): Int {
+    let countMembers(object: JsonObject): Int {
       var count = 0;
       object.properties.forEach { name: String, values: List<JsonSyntaxTree> =>
         if (!values.isEmpty) { count += 1; }

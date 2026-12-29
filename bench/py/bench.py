@@ -15,7 +15,7 @@ import time
 
 import jsonpath
 import jsonpath_ng.ext
-from rootling import JsonPath
+from rootling import HostJsonNavigator, JsonPath
 from temper_std.json import JsonTextProducer, parse_json
 
 
@@ -34,6 +34,18 @@ def rootling():
         "compile": JsonPath.compile,
         "run": lambda query, doc: query.values(doc),
         "dump": lambda values: "[" + ",".join(rootling_json(v) for v in values) + "]",
+    }
+
+
+def rootling_host():
+    # Python's own values, as json.loads gives them, through the
+    # connected navigator.
+    navigator = HostJsonNavigator()
+    return {
+        "load": json.loads,
+        "compile": JsonPath.compile,
+        "run": lambda query, doc: query.values_in(doc, navigator),
+        "dump": json.dumps,
     }
 
 
@@ -59,7 +71,7 @@ def jsonpath_ng_library():
     }
 
 
-LIBRARIES = {"rootling": rootling, "python-jsonpath": python_jsonpath, "jsonpath-ng": jsonpath_ng_library}
+LIBRARIES = {"rootling": rootling, "rootling-host": rootling_host, "python-jsonpath": python_jsonpath, "jsonpath-ng": jsonpath_ng_library}
 
 
 def read(path):

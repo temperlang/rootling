@@ -61,8 +61,7 @@ public types, since C# makes Temper's private constructors public.
 
       /** The nodes the query selects from `document`. */
       public nodes(document: JsonSyntaxTree): List<LocatedNode> {
-        let root = new LocatedNode(document, null, null, 0);
-        query.select(root, root)
+        nodesIn(document, jsonTreeNavigator)
       }
 
       /** The values of the nodes the query selects from `document`. */
@@ -77,18 +76,36 @@ public types, since C# makes Temper's private constructors public.
         let found = nodes(document);
         if (found.isEmpty) { null } else { found[0] }
       }
+
+      /** The nodes the query selects from `document`, walked by `navigator`. */
+      public nodesIn(document: AnyValue, navigator: JsonNavigator): List<LocatedNode> {
+        let root = new LocatedNode(document, navigator, null, null, 0);
+        query.select(new Run(navigator, root), root)
+      }
+
+      /** The values, as `navigator` has them, of the nodes the query selects from `document`. */
+      public valuesIn(document: AnyValue, navigator: JsonNavigator): List<AnyValue> {
+        let out = new ListBuilder<AnyValue>();
+        for (let node of nodesIn(document, navigator)) { out.add(node.hostValue); }
+        out.toList()
+      }
     }
 
 A node is a value and where it is in its document: the node it's a
 member or element of, and its name there or its index. Paths are built
-from those links only when asked for.
+from those links only when asked for. `hostValue` is the value as its
+navigator walks it (for a `std/json` tree, the same as `value`).
 
     export class LocatedNode(
-      public value: JsonSyntaxTree,
+      public hostValue: AnyValue,
+      private navigator: JsonNavigator,
       private parent: LocatedNode?,
       private name: String?,
       private index: Int,
     ) {
+      /** The value, as a `std/json` tree. */
+      public get value(): JsonSyntaxTree { navigator.toTree(hostValue) }
+
       /** Where the node is, from the document's root. */
       public get path(): NormalizedPath {
         let elements = new ListBuilder<PathElement>();

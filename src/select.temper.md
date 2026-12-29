@@ -5,9 +5,20 @@ the last one gave, and gives the nodes its selectors pick from each
 (RFC 9535 §2.1.2). A query starts at the root, `$`, or in a filter
 also at the current node, `@`.
 
-    let {
-      JsonSyntaxTree, JsonObject, JsonArray,
-    } = import("std/json");
+A run of a query has its navigator and its document's root. Nothing,
+a singular query that selects no node, is `nothing`, never null, since
+a navigator's nodes may be null.
+
+    class Run(public navigator: JsonNavigator, public root: LocatedNode) {}
+
+    class Nothing extends HeldValue {}
+
+C++ can't yet hold a class without an interface as an `AnyValue`, so
+`Nothing`, and nodes of tests' own, have one.
+
+    interface HeldValue {}
+
+    let nothing: AnyValue = new Nothing();
 
     class PathQuery(
       public absolute: Boolean,
@@ -25,26 +36,26 @@ be compared (§2.3.5.1).
         true
       }
 
-      public select(root: LocatedNode, current: LocatedNode): List<LocatedNode> {
-        var nodes: List<LocatedNode> = [if (absolute) { root } else { current }];
+      public select(run: Run, current: LocatedNode): List<LocatedNode> {
+        var nodes: List<LocatedNode> = [if (absolute) { run.root } else { current }];
         for (let segment of segments) {
           let out = new ListBuilder<LocatedNode>();
-          for (let node of nodes) { segment.select(node, root, out); }
+          for (let node of nodes) { segment.select(node, run, out); }
           nodes = out.toList();
           if (nodes.isEmpty) { break; }
         }
         nodes
       }
 
-A singular query's value, or null for Nothing, walked without
-building nodes, for comparisons and function arguments.
+A singular query's value, or `nothing`, walked without building
+nodes, for comparisons and function arguments.
 
-      public singularValue(root: LocatedNode, current: LocatedNode): JsonSyntaxTree? {
-        var value: JsonSyntaxTree = if (absolute) { root.value } else { current.value };
+      public singularValue(run: Run, current: LocatedNode): AnyValue {
+        let navigator = run.navigator;
+        var value = if (absolute) { run.root.hostValue } else { current.hostValue };
         for (let segment of segments) {
-          let next = segment.selectors[0].child(value);
-          if (next == null) { return null; }
-          value = next;
+          value = segment.selectors[0].child(navigator, value);
+          if (value is Nothing) { break; }
         }
         value
       }
@@ -60,20 +71,12 @@ whether it was written in a singular form, with no blanks in brackets.
       public selectors: List<Selector>,
       public singular: Boolean,
     ) {
-      public select(node: LocatedNode, root: LocatedNode, out: ListBuilder<LocatedNode>): Void {
-        for (let selector of selectors) { selector.select(node, root, out); }
+      public select(node: LocatedNode, run: Run, out: ListBuilder<LocatedNode>): Void {
+        for (let selector of selectors) { selector.select(node, run, out); }
         if (descendant) {
-          let value = node.value;
-          if (value is JsonObject) {
-            forEachMember(value) { name: String, member: JsonSyntaxTree =>
-              select(new LocatedNode(member, node, name, 0), root, out);
-            }
-          } else if (value is JsonArray) {
-            var i = 0;
-            for (let element of value.elements) {
-              select(new LocatedNode(element, node, null, i), root, out);
-              i += 1;
-            }
+          let navigator = run.navigator;
+          navigator.forEachChild(node.hostValue) { name: String?, i: Int, child: AnyValue =>
+            select(new LocatedNode(child, navigator, node, name, i), run, out);
           }
         }
       }
@@ -82,54 +85,43 @@ whether it was written in a singular form, with no blanks in brackets.
 Objects may repeat a member name, which RFC 9535 doesn't expect (it
 takes JSON as RFC 8259 describes it, where names should be unique).
 Rootling sees only the last member of each name, as `std/json`'s
-`propertyValueOrNull` does, and as most JSON parsers keep.
-
-    let forEachMember(object: JsonObject, body: EntryConsumer<String, JsonSyntaxTree>): Void {
-      object.properties.forEach { name: String, values: List<JsonSyntaxTree> =>
-        if (!values.isEmpty) { body(name, values[values.length - 1]); }
-      }
-    }
+`propertyValueOrNull` does, and as most JSON parsers keep; navigators
+give each name once.
 
 ## Selectors
 
 Each selector adds the nodes it picks from one node to `out`. `child`
-is the one node a name or index selector picks from a value, or null,
+is the one node a name or index selector picks from a value, or `nothing`,
 for singular queries; other selectors never get asked.
 
     interface Selector {
-      public select(node: LocatedNode, root: LocatedNode, out: ListBuilder<LocatedNode>): Void;
-      public child(value: JsonSyntaxTree): JsonSyntaxTree? { null }
+      public select(node: LocatedNode, run: Run, out: ListBuilder<LocatedNode>): Void;
+      public child(navigator: JsonNavigator, value: AnyValue): AnyValue { nothing }
     }
 
 A name selector, `['name']` or `.name`, picks an object's member of
 that name (§2.3.1).
 
     class NameSelector(public name: String) extends Selector {
-      public select(node: LocatedNode, root: LocatedNode, out: ListBuilder<LocatedNode>): Void {
-        let member = child(node.value);
-        if (member != null) { out.add(new LocatedNode(member, node, name, 0)); }
+      public select(node: LocatedNode, run: Run, out: ListBuilder<LocatedNode>): Void {
+        let navigator = run.navigator;
+        navigator.forMember(node.hostValue, name) { name: String?, i: Int, member: AnyValue =>
+          out.add(new LocatedNode(member, navigator, node, name, i));
+        }
       }
 
-      public child(value: JsonSyntaxTree): JsonSyntaxTree? {
-        if (value is JsonObject) { value.propertyValueOrNull(name) } else { null }
+      public child(navigator: JsonNavigator, value: AnyValue): AnyValue {
+        navigator.memberOr(value, name, nothing)
       }
     }
 
 A wildcard, `*`, picks every member or element (§2.3.2).
 
     class WildcardSelector extends Selector {
-      public select(node: LocatedNode, root: LocatedNode, out: ListBuilder<LocatedNode>): Void {
-        let value = node.value;
-        if (value is JsonObject) {
-          forEachMember(value) { name: String, member: JsonSyntaxTree =>
-            out.add(new LocatedNode(member, node, name, 0));
-          }
-        } else if (value is JsonArray) {
-          var i = 0;
-          for (let element of value.elements) {
-            out.add(new LocatedNode(element, node, null, i));
-            i += 1;
-          }
+      public select(node: LocatedNode, run: Run, out: ListBuilder<LocatedNode>): Void {
+        let navigator = run.navigator;
+        navigator.forEachChild(node.hostValue) { name: String?, i: Int, child: AnyValue =>
+          out.add(new LocatedNode(child, navigator, node, name, i));
         }
       }
     }
@@ -139,25 +131,20 @@ the end when it's negative (§2.3.3). Indices are within I-JSON's
 ±(2^53 − 1), so they're 64-bit, though arrays are shorter.
 
     class IndexSelector(public index: Int64) extends Selector {
-      public select(node: LocatedNode, root: LocatedNode, out: ListBuilder<LocatedNode>): Void {
-        let value = node.value;
-        if (value is JsonArray) {
-          let i = arrayIndex(index, value.elements.length);
-          if (i >= 0) { out.add(new LocatedNode(value.elements[i], node, null, i)); }
-        }
+      public select(node: LocatedNode, run: Run, out: ListBuilder<LocatedNode>): Void {
+        let navigator = run.navigator;
+        let value = node.hostValue;
+        let i = arrayIndex(index, navigator.arrayLength(value));
+        if (i >= 0) { out.add(new LocatedNode(navigator.element(value, i), navigator, node, null, i)); }
       }
 
-      public child(value: JsonSyntaxTree): JsonSyntaxTree? {
-        if (value is JsonArray) {
-          let i = arrayIndex(index, value.elements.length);
-          if (i >= 0) { value.elements[i] } else { null }
-        } else {
-          null
-        }
+      public child(navigator: JsonNavigator, value: AnyValue): AnyValue {
+        let i = arrayIndex(index, navigator.arrayLength(value));
+        if (i >= 0) { navigator.element(value, i) } else { nothing }
       }
     }
 
-    /** The index in an array of `length` that `index` means, or -1. */
+    /** The index in an array of `length` (-1 for no array) that `index` means, or -1. */
     let arrayIndex(index: Int64, length: Int): Int {
       let n = length.toInt64();
       let i = if (index < 0i64) { index + n } else { index };
@@ -174,18 +161,19 @@ array's ends, and negative ones count from the end.
       public end: Int64?,
       public step: Int64,
     ) extends Selector {
-      public select(node: LocatedNode, root: LocatedNode, out: ListBuilder<LocatedNode>): Void {
-        let value = node.value;
-        if (!(value is JsonArray) || step == 0i64) { return; }
-        let elements = (value as JsonArray orelse panic()).elements;
-        let n = elements.length.toInt64();
+      public select(node: LocatedNode, run: Run, out: ListBuilder<LocatedNode>): Void {
+        let navigator = run.navigator;
+        let value = node.hostValue;
+        let length = navigator.arrayLength(value);
+        if (length < 0 || step == 0i64) { return; }
+        let n = length.toInt64();
         if (step > 0i64) {
           let lower = bound(start ?? 0i64, n, 0i64, n);
           let upper = bound(end ?? n, n, 0i64, n);
           var i = lower;
           while (i < upper) {
             let at = i.toInt32Unsafe();
-            out.add(new LocatedNode(elements[at], node, null, at));
+            out.add(new LocatedNode(navigator.element(value, at), navigator, node, null, at));
             i += step;
           }
         } else {
@@ -194,7 +182,7 @@ array's ends, and negative ones count from the end.
           var i = upper;
           while (lower < i) {
             let at = i.toInt32Unsafe();
-            out.add(new LocatedNode(elements[at], node, null, at));
+            out.add(new LocatedNode(navigator.element(value, at), navigator, node, null, at));
             i += step;
           }
         }
@@ -211,20 +199,11 @@ A filter, `[?expression]`, picks the members or elements for which
 the expression is true, each in turn the current node, `@` (§2.3.5).
 
     class FilterSelector(public test: LogicalExpr) extends Selector {
-      public select(node: LocatedNode, root: LocatedNode, out: ListBuilder<LocatedNode>): Void {
-        let value = node.value;
-        if (value is JsonObject) {
-          forEachMember(value) { name: String, member: JsonSyntaxTree =>
-            let candidate = new LocatedNode(member, node, name, 0);
-            if (test.test(root, candidate)) { out.add(candidate); }
-          }
-        } else if (value is JsonArray) {
-          var i = 0;
-          for (let element of value.elements) {
-            let candidate = new LocatedNode(element, node, null, i);
-            if (test.test(root, candidate)) { out.add(candidate); }
-            i += 1;
-          }
+      public select(node: LocatedNode, run: Run, out: ListBuilder<LocatedNode>): Void {
+        let navigator = run.navigator;
+        navigator.forEachChild(node.hostValue) { name: String?, i: Int, child: AnyValue =>
+          let candidate = new LocatedNode(child, navigator, node, name, i);
+          if (test.test(run, candidate)) { out.add(candidate); }
         }
       }
     }

@@ -6,34 +6,41 @@ and `null` by themselves, and arrays and objects by their contents.
 Only numbers and strings are ordered; `<` between anything else, or
 between different types, is false.
 
-    let {
-      JsonSyntaxTree, JsonObject, JsonArray, JsonString, JsonBoolean, JsonNull,
-      JsonNumeric, JsonInt32, JsonInt64, JsonFloat64, JsonNumericToken,
-    } = import("std/json");
+Each side has its navigator, as a literal is a `std/json` tree and a
+query's value is the run's.
 
-    let jsonEqual(a: JsonSyntaxTree, b: JsonSyntaxTree): Boolean {
-      if (a is JsonNumeric) {
-        b is JsonNumeric && compareNumbers(a, b as JsonNumeric orelse panic()) == 0
-      } else if (a is JsonString) {
-        b is JsonString && a.content == (b as JsonString orelse panic()).content
-      } else if (a is JsonBoolean) {
-        b is JsonBoolean && a.content == (b as JsonBoolean orelse panic()).content
-      } else if (a is JsonNull) {
-        b is JsonNull
-      } else if (a is JsonArray) {
-        b is JsonArray && arraysEqual(a, b as JsonArray orelse panic())
-      } else if (a is JsonObject) {
-        b is JsonObject && objectsEqual(a, b as JsonObject orelse panic())
+Kinds are each side's, or `kindNothing` for Nothing, which is equal
+only to Nothing and less than nothing.
+
+    let kindNothing = -1;
+
+    let jsonEqual(na: JsonNavigator, a: AnyValue, nb: JsonNavigator, b: AnyValue): Boolean {
+      sameValue(na, na.kind(a), a, nb, nb.kind(b), b)
+    }
+
+    let sameValue(na: JsonNavigator, ka: Int, a: AnyValue, nb: JsonNavigator, kb: Int, b: AnyValue): Boolean {
+      if (isNumber(ka)) {
+        isNumber(kb) && compareNumbers(na, ka, a, nb, kb, b) == 0
+      } else if (ka == kindString) {
+        kb == kindString && na.stringOf(a) == nb.stringOf(b)
+      } else if (ka == kindArray) {
+        kb == kindArray && arraysEqual(na, a, nb, b)
+      } else if (ka == kindObject) {
+        kb == kindObject && objectsEqual(na, a, nb, b)
       } else {
-        false
+        ka == kb
       }
     }
 
-    let arraysEqual(a: JsonArray, b: JsonArray): Boolean {
-      let n = a.elements.length;
-      if (n != b.elements.length) { return false; }
+    let isNumber(kind: Int): Boolean {
+      kind == kindInteger || kind == kindFloat || kind == kindNumberText
+    }
+
+    let arraysEqual(na: JsonNavigator, a: AnyValue, nb: JsonNavigator, b: AnyValue): Boolean {
+      let n = na.arrayLength(a);
+      if (n != nb.arrayLength(b)) { return false; }
       for (var i = 0; i < n; i += 1) {
-        if (!jsonEqual(a.elements[i], b.elements[i])) { return false; }
+        if (!jsonEqual(na, na.element(a, i), nb, nb.element(b, i))) { return false; }
       }
       true
     }
@@ -42,25 +49,23 @@ Objects are equal with the same names, each with an equal value, in
 any order; repeated names count by their last value, as selectors see
 them.
 
-    let objectsEqual(a: JsonObject, b: JsonObject): Boolean {
-      if (memberCount(a) != memberCount(b)) { return false; }
+    let objectsEqual(na: JsonNavigator, a: AnyValue, nb: JsonNavigator, b: AnyValue): Boolean {
+      if (na.memberCount(a) != nb.memberCount(b)) { return false; }
       var equal = true;
-      forEachMember(a) { name: String, value: JsonSyntaxTree =>
+      na.forEachChild(a) { name: String?, i: Int, value: AnyValue =>
         if (equal) {
-          let other = b.propertyValueOrNull(name);
-          equal = other != null && jsonEqual(value, other);
+          let other = nb.memberOr(b, name ?? "", nothing);
+          equal = !(other is Nothing) && jsonEqual(na, value, nb, other);
         }
       }
       equal
     }
 
-    let jsonLess(a: JsonSyntaxTree, b: JsonSyntaxTree): Boolean {
-      if (a is JsonNumeric && b is JsonNumeric) {
-        compareNumbers(a, b) < 0
-      } else if (a is JsonString && b is JsonString) {
-        a.content < b.content
+    let lessValue(na: JsonNavigator, ka: Int, a: AnyValue, nb: JsonNavigator, kb: Int, b: AnyValue): Boolean {
+      if (isNumber(ka)) {
+        isNumber(kb) && compareNumbers(na, ka, a, nb, kb, b) < 0
       } else {
-        false
+        ka == kindString && kb == kindString && na.stringOf(a) < nb.stringOf(b)
       }
     }
 
@@ -79,38 +84,28 @@ trees a program built) makes them unordered.
 
     let unordered = 2;
 
-    let compareNumbers(a: JsonNumeric, b: JsonNumeric): Int {
-      let i = integerOf(a);
-      let j = integerOf(b);
-      if (i != null) {
-        if (j != null) {
+    let compareNumbers(na: JsonNavigator, ka: Int, a: AnyValue, nb: JsonNavigator, kb: Int, b: AnyValue): Int {
+      if (ka == kindInteger) {
+        let i = na.int64Of(a);
+        if (kb == kindInteger) {
+          let j = nb.int64Of(b);
           if (i < j) { -1 } else if (i == j) { 0 } else { 1 }
         } else {
-          compareIntegerToDouble(i, doubleOf(b))
+          compareIntegerToDouble(i, doubleOf(nb, kb, b))
         }
-      } else if (j != null) {
-        let c = compareIntegerToDouble(j, doubleOf(a));
+      } else if (kb == kindInteger) {
+        let c = compareIntegerToDouble(nb.int64Of(b), doubleOf(na, ka, a));
         if (c == unordered) { c } else { -c }
       } else {
-        compareDoubles(doubleOf(a), doubleOf(b))
+        compareDoubles(doubleOf(na, ka, a), doubleOf(nb, kb, b))
       }
     }
 
-    let integerOf(n: JsonNumeric): Int64? {
-      if (n is JsonInt32) {
-        n.content.toInt64()
-      } else if (n is JsonInt64) {
-        n.content
+    let doubleOf(navigator: JsonNavigator, kind: Int, n: AnyValue): Float64 {
+      if (kind == kindFloat) {
+        navigator.float64Of(n)
       } else {
-        null
-      }
-    }
-
-    let doubleOf(n: JsonNumeric): Float64 {
-      if (n is JsonFloat64) {
-        n.content
-      } else {
-        let text = n.asJsonNumericToken();
+        let text = navigator.numberTextOf(n);
         text.toFloat64() orelse if (!text.isEmpty && text[String.begin] == char'-') { -Infinity } else { Infinity }
       }
     }

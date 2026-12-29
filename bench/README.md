@@ -13,7 +13,7 @@ the queries it answered correctly. Results, and what they mean, are in
 | Java | Jayway JsonPath | `java/`, Gradle, `gradle.lockfile` |
 | JavaScript | jsonpath-plus | `js/`, `package-lock.json` |
 | Lua | (none usual; Rootling alone) | `lua/` |
-| Python | python-jsonpath, jsonpath-ng | `py/`, the repo's top-level `pyproject.toml` and `uv.lock` |
+| Python | python-jsonpath, jsonpath-ng; also rootling-host, Rootling over `json.loads` values | `py/`, the repo's top-level `pyproject.toml` and `uv.lock` |
 | Rust | serde_json_path, jsonpath-rust | `rust/`, `Cargo.lock` |
 
 ## Running
