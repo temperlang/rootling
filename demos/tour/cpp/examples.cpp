@@ -33,7 +33,7 @@ static void show(std::string const & query, std::shared_ptr<JsonSyntaxTree> cons
   // they'd be freed first.
   auto nodes = JsonPath::compile(query).value()->nodes(document);
   for (auto const & node : *nodes) {
-    std::cout << "  " << node->get_path()->toString().str() << " = " << json(node->value) << "\n";
+    std::cout << "  " << node->get_path()->toString().str() << " = " << json(node->get_value()) << "\n";
   }
 }
 

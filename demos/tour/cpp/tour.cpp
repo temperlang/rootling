@@ -111,12 +111,12 @@ int main(int argc, char ** argv) {
     } else if (mode == "first") {
       auto node = query->first(document);
       if (node) {
-        std::cout << node->get_path()->toString().str() << " = " << json(node->value) << "\n";
+        std::cout << node->get_path()->toString().str() << " = " << json(node->get_value()) << "\n";
       }
     } else {
       auto nodes = query->nodes(document);
       for (auto const & node : *nodes) {
-        std::cout << node->get_path()->toString().str() << " = " << json(node->value) << "\n";
+        std::cout << node->get_path()->toString().str() << " = " << json(node->get_value()) << "\n";
       }
     }
   }
