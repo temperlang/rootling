@@ -18,10 +18,10 @@ I-JSON's exact integers, which index and slice bounds must be within
 
     class Parser {
       private codePoints: List<Int>;
-      private functions: List<PathFunction>;
+      private functions: List<JsonPathFunction>;
       private var pos: Int;
 
-      public constructor(query: String, functions: List<PathFunction>) {
+      public constructor(query: String, functions: List<JsonPathFunction>) {
         let codePoints = new ListBuilder<Int>();
         query.forEach { c: Int => codePoints.add(c); };
         this.codePoints = codePoints.toList();
@@ -483,12 +483,12 @@ function-argument)] S ")"`. The function must exist, and take as many
 arguments as given, each of its parameter's type.
 
       private parseCall(name: String, at: Int): FunctionCall throws JsonPathError {
-        var function: PathFunction? = null;
+        var function: JsonPathFunction? = null;
         for (let f of functions) {
           if (f.name == name) { function = f; }
         }
         if (function == null) { throw fail("unknown function ${name}", at); }
-        let f = function as PathFunction orelse panic();
+        let f = function as JsonPathFunction orelse panic();
         pos += 1;
         skipBlanks();
         let operands = new ListBuilder<Operand>();
@@ -519,7 +519,11 @@ arguments as given, each of its parameter's type.
           arguments.add(try toArgument(operand, parameters[i], name));
           literals.add(if (operand is LiteralOperand) { operand.value } else { null });
         }
-        new FunctionCall(f.forCall(literals.toList()), arguments.toList())
+        // `match` and `search` compile a literal pattern once, here. The
+        // result type is read once too, so a call keeps the type it was
+        // checked with.
+        let called = if (f is MatchFunction) { f.forCall(literals.toList()) } else { f };
+        new FunctionCall(called, name, f.result, arguments.toList())
       }
 
 ## Types
@@ -534,10 +538,11 @@ value; and a function's argument depends on its parameter's type.
           is LogicalOperand -> operand.expr;
           is QueryOperand -> new ExistsExpr(operand.query);
           is CallOperand -> do {
-            if (operand.call.function.result == valueType) {
-              throw fail("${operand.call.function.name}() gives a value, not true or false; compare it", operand.at);
+            let result = operand.call.result;
+            if (result == FunctionType.value) {
+              throw fail("${operand.call.name}() gives a value, not true or false; compare it", operand.at);
             }
-            new FunctionTest(operand.call)
+            new FunctionTest(operand.call, result == FunctionType.nodes)
           }
           else -> do {
             throw fail("a literal can't be a test; compare it with something", operand.at);
@@ -555,9 +560,9 @@ value; and a function's argument depends on its parameter's type.
             new QueryValue(operand.query)
           }
           is CallOperand -> do {
-            let function = operand.call.function;
-            if (function.result != valueType) {
-              throw fail("${function.name}() gives ${typeName(function.result)}, which can't be compared", operand.at);
+            let call = operand.call;
+            if (call.result != FunctionType.value) {
+              throw fail("${call.name}() gives ${typeName(call.result)}, which can't be compared", operand.at);
             }
             new FunctionValue(operand.call)
           }
@@ -567,20 +572,29 @@ value; and a function's argument depends on its parameter's type.
         }
       }
 
-      private toArgument(operand: Operand, type: Int, name: String): ArgumentExpr throws JsonPathError {
-        if (type == valueType) {
+      private toArgument(operand: Operand, type: FunctionType, name: String): ArgumentExpr throws JsonPathError {
+        if (type == FunctionType.value) {
           if (operand is QueryOperand && !operand.query.singular) {
             throw fail("${name}() needs a value here, so a singular query", operand.at);
           }
           if (operand is LogicalOperand) {
             throw fail("${name}() needs a value here, not a logical expression", operand.at);
           }
+          if (operand is CallOperand && operand.call.result != FunctionType.value) {
+            throw fail("${name}() needs a value here, but ${operand.call.name}() gives ${typeName(operand.call.result)}", operand.at);
+          }
           new ValueArgument(try toComparable(operand))
-        } else if (type == logicalType) {
+        } else if (type == FunctionType.logical) {
+          if (operand is LiteralOperand) {
+            throw fail("${name}() needs a logical value here, not a literal", operand.at);
+          }
+          if (operand is CallOperand && operand.call.result == FunctionType.value) {
+            throw fail("${name}() needs a logical value here, but ${operand.call.name}() gives a value", operand.at);
+          }
           new LogicalArgument(try toLogical(operand))
         } else if (operand is QueryOperand) {
           new NodesArgument(operand.query)
-        } else if (operand is CallOperand && operand.call.function.result == nodesType) {
+        } else if (operand is CallOperand && operand.call.result == FunctionType.nodes) {
           new CallArgument(operand.call)
         } else {
           throw fail("${name}() needs nodes here: a query", operand.at);

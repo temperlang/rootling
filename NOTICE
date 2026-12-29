@@ -11,6 +11,20 @@ deps/temper-regex-parser, not part of Rootling, and is licensed under
 Apache-2.0 OR MIT, as Temper and Rootling are.
 
 ==============================================================================
+RFC 6901 examples
+==============================================================================
+
+src/pointer.temper.md's tests include the example document and the
+example pointers and URI fragments of RFC 6901, "JavaScript Object
+Notation (JSON) Pointer", sections 5 and 6
+(https://www.rfc-editor.org/rfc/rfc6901), transcribed as Temper strings.
+
+Copyright (c) 2013 IETF Trust and the persons identified as the document
+authors. All rights reserved. Used under the IETF Trust's Legal
+Provisions Relating to IETF Documents (https://trustee.ietf.org/license-info),
+which allow such excerpts with this attribution.
+
+==============================================================================
 JSONPath Compliance Test Suite
 ==============================================================================
 

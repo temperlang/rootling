@@ -43,19 +43,17 @@ A query as a test is true when it selects anything (§2.3.5.2).
     }
 
 A function as a test gives a logical result, or nodes, which are true
-when there are any (§2.4.2).
+when there are any (§2.4.2). A result of another type than declared,
+which only an extension could give, is false.
 
-    class FunctionTest(private call: FunctionCall) extends LogicalExpr {
+    class FunctionTest(private call: FunctionCall, private nodes: Boolean) extends LogicalExpr {
       public test(root: LocatedNode, current: LocatedNode): Boolean {
-        logicalOf(call.evaluate(root, current))
-      }
-    }
-
-    let logicalOf(arg: FunctionArg): Boolean {
-      when (arg) {
-        is LogicalArg -> arg.value;
-        is NodesArg -> !arg.nodes.isEmpty;
-        else -> false;
+        let result = call.evaluate(root, current);
+        if (nodes) {
+          result is NodesArg && !result.nodes.isEmpty
+        } else {
+          result is LogicalArg && result.value
+        }
       }
     }
 
@@ -127,9 +125,12 @@ a value.
 
 A call evaluates its arguments, each already converted to its
 parameter's type when the query compiled (§2.4.3), then the function.
+Its name and result type are as the query compiled them.
 
     class FunctionCall(
-      public function: PathFunction,
+      private function: JsonPathFunction,
+      public name: String,
+      public result: FunctionType,
       private arguments: List<ArgumentExpr>,
     ) {
       public evaluate(root: LocatedNode, current: LocatedNode): FunctionArg {
@@ -161,8 +162,11 @@ parameter's type when the query compiled (§2.4.3), then the function.
       }
     }
 
+A function's nodes as an argument, or none if it gave something else.
+
     class CallArgument(private call: FunctionCall) extends ArgumentExpr {
       public evaluate(root: LocatedNode, current: LocatedNode): FunctionArg {
-        call.evaluate(root, current)
+        let result = call.evaluate(root, current);
+        if (result is NodesArg) { result } else { new NodesArg([]) }
       }
     }

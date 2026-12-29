@@ -9,7 +9,8 @@ Suite](https://github.com/jsonpath-standard/jsonpath-compliance-test-suite).
 Filters are parsed and checked, never evaluated as code.
 
 **Status: early.** The whole RFC grammar, every selector, filters,
-all five functions, and normalized paths work, passing 749 of the
+all five functions, function extensions of a program's own, normalized
+paths, and JSON Pointer (RFC 6901) work, passing 749 of the
 suite's 753 cases on every backend. `match` and `search` take
 I-Regexps (RFC 9485), but not yet Unicode categories like `\p{Lu}`,
 which give false; the suite's 4 cases that need them are skipped. See
@@ -46,6 +47,36 @@ let problem = do {
 // match() matches a whole string, and search() any part of it.
 let moby = JsonPath.compile("$.store.book[?search(@.title, '[Dd]ick')].price") orelse panic();
 moby.values(document);   // [JsonFloat64(8.99)]
+```
+
+A program can add its own functions, as RFC 9535 §2.4 allows, each
+with declared types that queries are checked against when they
+compile:
+
+```temper
+class FirstFunction extends JsonPathFunction {
+  public get name(): String { "first" }
+  public get parameters(): List<FunctionType> { [FunctionType.nodes] }
+  public get result(): FunctionType { FunctionType.value }
+  public call(arguments: List<FunctionArg>): FunctionArg {
+    let nodes = (arguments[0] as NodesArg orelse panic()).nodes;
+    new ValueArg(if (nodes.isEmpty) { null } else { nodes[0].value })
+  }
+}
+
+let extensions = new JsonPathExtensions([new FirstFunction()]) orelse panic();
+JsonPath.compileWith("$[?first(@.*) == 'x']", extensions);  // fine
+JsonPath.compileWith("$[?first(1) == 'x']", extensions);    // throws: first() needs nodes here
+```
+
+Every result node's path converts to a JSON Pointer, which parses,
+formats (also as a URI fragment), and resolves:
+
+```temper
+node.path.toPointer().toString();   // "/store/book/0/title"
+let price = JsonPointer.parse("/store/book/1/price") orelse panic();
+price.resolve(document);            // JsonInt32(21)
+price.toFragment();                 // "#/store/book/1/price"
 ```
 
 Queries that aren't valid RFC 9535 fail when they compile, with a

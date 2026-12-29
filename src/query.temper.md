@@ -32,23 +32,31 @@ gives them, duplicates kept: `$[0,0]` selects the same node twice.
 Each node knows where it is, as a normalized path; `values` leaves the
 paths out.
 
+`JsonPath.compileWith` compiles a query that may also call a
+program's own [functions](functions.temper.md), checked the same way.
+
 The compiled query is a private field, so its internal types stay out
-of the public API. The constructor is private too, and takes only the
-text, since C# makes Temper's private constructors public.
+of the public API. The constructor is private too, and takes only
+public types, since C# makes Temper's private constructors public.
 
     export class JsonPath {
       /** The query's text, as compiled. */
       public text: String;
       private query: PathQuery;
 
-      private constructor(text: String): Void throws JsonPathError {
+      private constructor(text: String, extensions: JsonPathExtensions): Void throws JsonPathError {
         this.text = text;
-        this.query = try new Parser(text, standardFunctions).parseQuery();
+        this.query = try new Parser(text, extensions.functions).parseQuery();
       }
 
       /** Compiles `query`, or throws why and where it isn't valid. */
       public static compile(query: String): JsonPath throws JsonPathError {
-        try new JsonPath(query)
+        try new JsonPath(query, standardExtensions)
+      }
+
+      /** Compiles `query`, which may also call the functions `extensions` adds. */
+      public static compileWith(query: String, extensions: JsonPathExtensions): JsonPath throws JsonPathError {
+        try new JsonPath(query, extensions)
       }
 
       /** The nodes the query selects from `document`. */
@@ -127,6 +135,17 @@ lowercase hex, and everything else as itself.
           }
         }
         out.toString()
+      }
+
+      /** The JSON Pointer naming the same node (RFC 9535 Appendix C). */
+      public toPointer(): JsonPointer {
+        new JsonPointer(elements.map { element =>
+          when (element) {
+            is NameElement -> element.name;
+            is IndexElement -> element.index.toString();
+            else -> "";
+          }
+        })
       }
     }
 
@@ -244,6 +263,10 @@ nothing else.
       assert(nodes.length == 1);
       assert(jsonText(nodes[0].value) == "\"Moby Dick\"");
       assert(nodes[0].path.toString() == "$['store']['book'][0]['title']");
+      assert(nodes[0].path.toPointer().toString() == "/store/book/0/title");
+      let price = JsonPointer.parse("/store/book/1/price") orelse panic();
+      assert(jsonText(price.resolve(document) ?? panic()) == "21");
+      assert(price.toFragment() == "#/store/book/1/price");
       assert(errorOf("$.store.book[?length(@.*) > 1]") == "length() needs a value here, so a singular query at 21");
       let moby = JsonPath.compile("$.store.book[?search(@.title, '[Dd]ick')].price") orelse panic();
       assert(moby.values(document).join(",") { v => jsonText(v) } == "8.99");

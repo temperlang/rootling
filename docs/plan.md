@@ -39,10 +39,10 @@ every language.
 3. **Normalized paths** for every result node, as RFC 9535 §2.7
    writes them.
 4. **The five functions,** `length`, `count`, `match`, `search`, and
-   `value`, and later user functions with declared types, checked when
-   a query compiles.
-5. **JSON Pointer** (RFC 6901): parse, resolve, and convert from
-   normalized paths (to decide: open question 2).
+   `value`, and a program's own functions with declared types, checked
+   when a query compiles.
+5. **JSON Pointer** (RFC 6901): parse, format, and resolve, as text
+   and as URI fragments, and convert from normalized paths.
 
 Out of 1.0: JSON Patch, query plus update, non-RFC extensions
 (arithmetic, `in`, script filters, parent selectors), and streaming.
@@ -73,6 +73,12 @@ Out of 1.0: JSON Patch, query plus update, non-RFC extensions
    *Benchmarks done* (2026-12-22): against the usual libraries in each
    language, values checked first, with each library's score on the
    suite ([benchmarks](benchmarks.md)).
+   *JSON Pointer and function extensions done* (2026-12-29):
+   `JsonPointer`, tested with RFC 6901's own examples, and
+   `JsonPathExtensions` for `JsonPath.compileWith`, whose functions
+   are type-checked as the built-ins are (§2.4.3). A result of the
+   wrong type counts as Nothing, false, or no nodes, so running still
+   never fails.
 4. **Maybe:** JSON Patch, adapters for hosts' own JSON values, and
    query plus update.
 
@@ -136,12 +142,15 @@ numbers against the RFC's text before anything public cites them.
 
 1. **Name:** Rootling, from `$`, the root; checks for clashes (npm,
    PyPI, crates.io, NuGet, Maven, LuaRocks) still to do.
-2. **JSON Pointer in 1.0?** Recommended: yes.
+2. **JSON Pointer in 1.0?** Decided: yes, and done. A repeated member
+   name resolves to nothing, as RFC 6901 §4 says, though selectors see
+   the last.
 3. **JSON Patch:** phase 4 here, its own library, or not at all?
 4. **Query plus update:** worth designing, or leave it out?
 5. **Host values:** an interface hosts implement (a navigator over
-   `dict`s, Jackson, and serde trees), conversions per host, or
-   `JsonSyntaxTree` only?
+   `dict`s, Jackson, and serde trees), `@connected` adapters, or
+   `JsonSyntaxTree` only? See [host values](host-values.md):
+   recommended after 1.0, if a prototype keeps queries fast.
 6. **Repeated member names:** the last (as now), all, or the first?
 7. **Number edge cases:** NaN and infinities in host-built trees, and
    numeric tokens too large for a double: compare exactly by decimal
