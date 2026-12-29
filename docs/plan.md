@@ -150,7 +150,9 @@ numbers against the RFC's text before anything public cites them.
 5. **Host values:** an interface hosts implement (a navigator over
    `dict`s, Jackson, and serde trees), `@connected` adapters, or
    `JsonSyntaxTree` only? See [host values](host-values.md):
-   recommended after 1.0, if a prototype keeps queries fast.
+   prototyped, not merged: Python over its own values went from
+   seconds to milliseconds, but trees through the navigator ran 1.55x
+   slower on JavaScript, over the 1.5x budget.
 6. **Repeated member names:** the last (as now), all, or the first?
 7. **Number edge cases:** NaN and infinities in host-built trees, and
    numeric tokens too large for a double: compare exactly by decimal

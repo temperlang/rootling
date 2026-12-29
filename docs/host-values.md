@@ -1,7 +1,9 @@
 # Querying host values (design note)
 
-Open question 5 in the [plan](plan.md). Not implemented; this note is
-for deciding.
+Open question 5 in the [plan](plan.md). Prototyped and measured on
+2026-12-29 (see [the prototype](#the-prototype-2026-12-29)), but not
+merged: on JavaScript, trees through the navigator ran over the 1.5x
+budget. This note is for deciding.
 
 ## The problem
 
@@ -87,11 +89,73 @@ serde_json, or nlohmann would land on every user.
 
 ## Recommendation
 
-Make the engine generic over a navigator only once a Python prototype
-shows queries within the 1.5x budget; then use `@connected` navigators
+Make the engine generic over a navigator only once a prototype shows
+queries on trees within the 1.5x budget on every backend (the first
+didn't, on JavaScript; see below); then use `@connected` navigators
 for hosts with built-in JSON values (Python, JavaScript, C#'s in-box
 `System.Text.Json`), with the tree as the fallback, and ship
 host-written adapters as optional files for third-party models
 (Jackson, serde_json, nlohmann, Lua libraries). Not for 1.0: the tree
 API stays, and the generic engine can come later without breaking it.
 Faster `std/json` parsing helps every library and should come first.
+
+## The prototype (2026-12-29)
+
+Built as sketched, with a few changes: nodes are `AnyValue`, not a type
+parameter, so one compiled query runs with any navigator (a literal is
+a tree, read by the tree navigator, beside a node read by the run's);
+`memberOr(node, name, missing)` gives a sentinel for no member, one
+dict lookup in Python; and `forEachElement` joins `forEachMember`, so
+arrays aren't walked by index through the interface. Results were
+`LocatedNode`s with `hostValue`, and `value` copied a host node into a
+tree on demand. Functions take trees (`ValueArg` is public), so a
+host value passed to one is copied first. The Python navigator was a
+connected class (`@connected(["py"])`, `__connected__.py`) over dicts,
+lists, `str`, `int`, `float`, `bool`, and `None`, with the tree
+navigator as its Temper fallback. Temper at 94e172d3e; Rootling at
+0ea2440.
+
+**Correctness.** The compliance suite passed 749 of 753 through both
+navigators, the same 4 failing (Unicode categories), including Python
+over `json.loads` values. All 19 benchmark queries gave Rootling's
+values in the same order. Rootling's tests passed on Python, Lua, and
+JavaScript, with new ones for a navigator of a program's own.
+
+**Query speed on trees,** the generic engine's time over today's: the
+geometric mean over the 19 queries on the medium and large documents,
+each query run by both builds in turn.
+
+| Language | Generic over today's | Slowest queries |
+|---|---|---|
+| Java | 1.01 | 1.3 (`index`) |
+| Rust | 1.30 | 1.5 (wildcard, slice) |
+| Python | 1.40 (1.34 in an earlier round) | 2.0 (`index`, microseconds) |
+| JavaScript | 1.55 (1.65 before `forEachElement`) | 2.0 (union), 1.9 (descendants) |
+
+C#, C++, and Lua weren't measured. Each step costs an interface call,
+and classifying a node by `kind` takes up to 9 type checks for a leaf
+where today's code asks only "object or array?".
+
+**Python over its own values,** through the connected navigator: queries
+take 0.98 of today's time on trees (0.6 on descendants), except
+`length()`, 3.0 to 3.3 times, since its argument is copied into a tree.
+With loading, on the large document (2.6 MB), median seconds:
+
+| Query | Rootling: `parseJson` + query | Rootling: `json.loads` + query | python-jsonpath: `json.loads` + query |
+|---|---|---|---|
+| `$.store.name` | 2.09 | 0.027 | 0.023 |
+| `$.products[?(@.price < 20)].sku` | 2.10 | 0.034 | 0.046 |
+| `$.orders[?(@.items[?(@.qty > 4)])].id` | 2.25 | 0.059 | 0.191 |
+| `$..*` | 3.03 | 0.384 | 1.03 |
+
+`parseJson` alone took 1.98 s, and `json.loads` 0.026 s. One query on a
+document a Python program already has goes from seconds to tens of
+milliseconds, faster than python-jsonpath except on the trivial query.
+
+**What next.** The payoff is large where the host parses JSON in
+native code, as Python's does; the cost falls on trees everywhere else.
+To keep one engine, trees through the navigator need to cost less on
+JavaScript (and Python): fewer type checks per step, for one, such as
+asking only for a node's container kind while walking. Faster
+`std/json` parsing would shrink the gap for every host without any of
+this.
