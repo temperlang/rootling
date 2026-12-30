@@ -17,6 +17,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using TemperLang.Std.Json;
+using HostJsonNavigator = Rootling.HostJsonNavigator;
 using NetPath = Json.Path.JsonPath;
 using RootlingPath = Rootling.JsonPath;
 
@@ -105,6 +106,7 @@ foreach (var job in jobs.Skip(1))
 static Library Make(string name) => name switch
 {
     "rootling" => new RootlingLibrary(),
+    "rootling-host" => new RootlingHostLibrary(),
     "JsonPath.Net" => new NetLibrary(),
     _ => throw new ArgumentException(name),
 };
@@ -182,6 +184,22 @@ sealed class RootlingLibrary : Library
         });
         return "[" + string.Join(",", parts) + "]";
     }
+}
+
+/// <summary>
+/// Rootling on System.Text.Json's own values, JsonDocument's JsonElements,
+/// through the connected navigator. Documents are left undisposed, as
+/// they're kept for the run.
+/// </summary>
+sealed class RootlingHostLibrary : Library
+{
+    static readonly HostJsonNavigator Navigator = new();
+    public override object? Load(string text) => JsonDocument.Parse(text).RootElement;
+    public override object Compile(string text) => RootlingPath.Compile(text);
+    public override IReadOnlyList<object?> Run(object query, object? doc) =>
+        (IReadOnlyList<object?>)((RootlingPath)query).ValuesIn(doc!, Navigator);
+    public override string Dump(IReadOnlyList<object?> values) =>
+        "[" + string.Join(",", values.Select(value => ((JsonElement)value!).GetRawText())) + "]";
 }
 
 /// <summary>JsonPath.Net, on System.Text.Json's JsonNode.</summary>

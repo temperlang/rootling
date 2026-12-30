@@ -151,9 +151,9 @@ numbers against the RFC's text before anything public cites them.
    `dict`s, Jackson, and serde trees), `@connected` adapters, or
    `JsonSyntaxTree` only? See [host values](host-values.md): queries
    now walk a `JsonNavigator`, with trees within the 1.5x budget on
-   every backend measured (1.0x to 1.35x), and JavaScript and Python
-   over their own values, experimental, go from seconds or a tenth of
-   one to milliseconds. Open: navigators for other hosts.
+   every backend measured (1.0x to 1.35x), and C#, JavaScript, and
+   Python over their own values, experimental, go from seconds or a
+   tenth of one to milliseconds. Open: navigators for other hosts.
 6. **Repeated member names:** the last (as now), all, or the first?
 7. **Number edge cases:** NaN and infinities in host-built trees, and
    numeric tokens too large for a double: compare exactly by decimal

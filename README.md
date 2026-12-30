@@ -95,12 +95,12 @@ C++ and Rust, gives it as the error of its result.
 
 Queries walk documents through a `JsonNavigator`, of which `std/json`
 trees are one, so `nodesIn(document, navigator)` and `valuesIn` query
-a program's own JSON model in place. In JavaScript and Python,
-`HostJsonNavigator` walks what `JSON.parse` or `json.loads` gives, with
-no `parseJson` first, which on big documents is most of a query's
-time. It's experimental; see [host values](docs/host-values.md) for
-how host values differ from trees (JavaScript's numbers are all
-doubles, for one).
+a program's own JSON model in place. In C#, JavaScript, and Python,
+`HostJsonNavigator` walks what `JsonDocument`, `JSON.parse`, or
+`json.loads` gives, with no `parseJson` first, which on big documents
+is most of a query's time. It's experimental; see [host
+values](docs/host-values.md) for how host values differ from trees
+(JavaScript's numbers are all doubles, for one).
 
 A [tour](demos/README.md), `jpath`, a small `jq`-like command, uses
 Rootling from each language, with identical output.

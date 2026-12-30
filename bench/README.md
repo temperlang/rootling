@@ -9,7 +9,7 @@ the queries it answered correctly. Results, and what they mean, are in
 | Language | Rootling against | Project |
 |---|---|---|
 | C++ | (none usual; Rootling alone) | `cpp/`, CMake |
-| C# | JsonPath.Net | `csharp/`, `packages.lock.json` |
+| C# | JsonPath.Net; also rootling-host, Rootling over `JsonDocument` values | `csharp/`, `packages.lock.json` |
 | Java | Jayway JsonPath | `java/`, Gradle, `gradle.lockfile` |
 | JavaScript | jsonpath-plus; also rootling-host, Rootling over `JSON.parse` values | `js/`, `package-lock.json` |
 | Lua | (none usual; Rootling alone) | `lua/` |

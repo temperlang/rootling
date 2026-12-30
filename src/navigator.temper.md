@@ -178,9 +178,14 @@ Any navigator's node as a tree, copied deeply.
 ## Host values
 
 `HostJsonNavigator` walks the host language's own JSON values, where
-it has a usual model for them. **Experimental**, and for JavaScript and
-Python only so far:
+it has a usual model for them. **Experimental**, and for C#,
+JavaScript, and Python only so far:
 
+- C#: System.Text.Json's `JsonElement`s, as `JsonDocument` gives them
+  (`nodesIn(document.RootElement, navigator)`), with numbers of the
+  kinds `parseJson` gives, from their text, and a repeated name's last
+  value at its first place, as trees have it. The document must stay
+  undisposed while its results are read.
 - JavaScript: plain objects, arrays, strings, numbers, booleans, and
   `null`, as `JSON.parse` gives them; whole numbers up to 2^53 - 1 are
   integers, other numbers doubles, and `bigint`s integers too, as
@@ -192,7 +197,7 @@ Elsewhere, and in the interpreter, it walks `std/json` trees, as
 `JsonTreeNavigator` does. See [host values](../docs/host-values.md)
 for how each host's values differ from trees.
 
-    @connected(["js", "py"])
+    @connected(["csharp", "js", "py"])
     export class HostJsonNavigator extends JsonNavigator {
       public kind(node: AnyValue): Int { jsonTreeNavigator.kind(node) }
       public memberOr(node: AnyValue, name: String, missing: AnyValue): AnyValue {
@@ -313,6 +318,70 @@ node, and `value` copies it into a `std/json` tree.
       let node = (JsonPath.compile("$.b") orelse panic()).nodesIn(document, navigator)[0];
       assert(jsonText(node.value) == "{\"c\":\"y\"}");
       assert(navigator.copies == 1);
+    }
+
+The host navigator, on the host's own values as its own parser gives
+them (`hostJsonOf`, which is `parseJson` where there's no host
+navigator), selects what the tree navigator does from `parseJson`'s
+tree, the same paths in the same order: repeated names give their
+last value, at the name's first place. Numbers are checked by
+comparisons, which hold however a host keeps them, and, on hosts that
+keep integers exactly (not JavaScript), by kind too.
+
+    @connected(["csharp", "js", "py"])
+    @keep
+    let hostJsonOf(text: String): AnyValue { parseJson(text) orelse panic() }
+
+    test("host values") {
+      let host = new HostJsonNavigator();
+      let check(text: String, queries: List<String>): Void {
+        let document = hostJsonOf(text);
+        let tree = parseJson(text) orelse panic();
+        for (let query of queries) {
+          let path = JsonPath.compile(query) orelse panic();
+          let byHost = path.nodesIn(document, host).join(" ") { n => n.path.toString() };
+          let byTree = path.nodes(tree).join(" ") { n => n.path.toString() };
+          assert(byHost == byTree) { "${query} on ${text}: ${byHost}, not ${byTree}" };
+        }
+      }
+      let repeats = "{\"a\": 1, \"b\": [2, {\"c\": 3, \"c\": 4}], \"a\": 5}";
+      check(repeats, [
+        "$.*", "$..*", "$.a", "$.b[1].c", "$[?@ == 5]", "$.b[?@.c == 4]", "$.b[?@.c == 3]",
+        "$.b[?length(@) == 1]", "$.b[?count(@.*) == 1]", "$.b[?value(@.c) == 4]",
+      ]);
+      // A copy has each name once; a tree's own `value` keeps repeats.
+      let node = (JsonPath.compile("$.b[1]") orelse panic()).nodesIn(hostJsonOf(repeats), host)[0];
+      assert(jsonText(treeOf(host, node.hostValue)) == "{\"c\":4}");
+      assert(host.memberCount(hostJsonOf(repeats)) == 2);
+      check("[1, 1.0, 0.5, -0, 1e2, 1E-2, \"1\", true, false, null, [], {}, [1], {\"x\": 1}]", [
+        "$[?@ == 1]", "$[?@ < 1]", "$[?@ == 100]", "$[?@ == 0.01]", "$[?@ == 0]", "$[?@ == '1']",
+        "$[?@ == true]", "$[?@ == false]", "$[?@ == null]", "$[?@ == $[12]]", "$[?@ == $[13]]",
+        "$[?length(@) == 0]", "$[?length(@) == 1]", "$[?@ > 'a' || @ >= 1]", "$[-3:]", "$[::-4]",
+      ]);
+      check("{\"x\": [{\"y\": [1, {\"z\": \"\\u00e9\"}]}], \"a\\u0062\": \"d\"}", [
+        "$..z", "$..*", "$.x[0].y[1:]", "$.x[-1].y[-1].z", "$.ab", "$[?@ == 'd']",
+        "$..[?match(@, '.')]", "$..[?search(@, '\u{e9}')]",
+      ]);
+      // Exact past 2^53, and number text past 64 bits, where the host
+      // keeps integers exactly.
+      if (host.kind(hostJsonOf("9007199254740993")) == kindInteger) {
+        let numbers = "[9007199254740993, 9007199254740992, 9223372036854775807, 9223372036854775808, -9223372036854775809, 100000000000000000000, 1, 1.0, 1e2, 2.5E-3, -0, 1.5e300]";
+        check(numbers, [
+          "$[?@ == 9007199254740993]", "$[?@ > 9007199254740992]", "$[?@ == 9223372036854775807]",
+          "$[?@ < -9223372036854775807]", "$[?@ == 100000000000000000000]",
+        ]);
+        // std/json gives -2^63 as number text, for now, and hosts an
+        // integer, so its kind isn't compared below.
+        check("[-9223372036854775808, -9223372036854775807]", ["$[?@ < -9223372036854775807]", "$[?@ == -9223372036854775807]"]);
+        let kinds(navigator: JsonNavigator, array: AnyValue): String {
+          let out = new ListBuilder<String>();
+          navigator.forEachChild(array) { name: String?, i: Int, child: AnyValue => out.add(navigator.kind(child).toString()); }
+          out.join(" ") { k => k }
+        }
+        let hostKinds = kinds(host, hostJsonOf(numbers));
+        let treeKinds = kinds(jsonTreeNavigator, parseJson(numbers) orelse panic());
+        assert(hostKinds == treeKinds) { "${hostKinds}, not ${treeKinds}" };
+      }
     }
 
 The tree navigator gives what `nodes` and `values` give.

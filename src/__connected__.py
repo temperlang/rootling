@@ -1,4 +1,10 @@
 class _connected:
+    def host_json_of(text: str, /) -> object:
+        """JSON text as Python's own values, for tests."""
+        import json
+
+        return json.loads(text)
+
     class HostJsonNavigator:
         """Rootling's HostJsonNavigator for Python: walks values as
         `json.loads` gives them (dict, list, str, int, float, bool, None)."""

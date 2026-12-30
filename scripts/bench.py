@@ -64,7 +64,7 @@ LANGUAGES = {
         ],
         "run": ["dotnet", "bin/Release/net6.0/Bench.dll"],
         "after": [["dotnet", "build-server", "shutdown"]],
-        "libraries": ["rootling", "JsonPath.Net"],
+        "libraries": ["rootling", "rootling-host", "JsonPath.Net"],
         "warmup_ms": 1000,
     },
     "java": {

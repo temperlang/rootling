@@ -1,13 +1,14 @@
 # Querying host values (design note)
 
 Open question 5 in the [plan](plan.md). Prototyped on 2026-12-29 in
-three rounds. The first ran trees through the navigator over the 1.5x
+four rounds. The first ran trees through the navigator over the 1.5x
 budget on JavaScript; the second, with cheaper steps, came within it
 on every backend measured and is merged: queries walk documents
 through a `JsonNavigator` (`src/navigator.temper.md`), and Python's
 own values through an experimental connected one. The third has
 functions read their arguments through the navigator too, and adds a
-connected navigator for JavaScript's own values.
+connected navigator for JavaScript's own values; the fourth, one for
+C#'s `System.Text.Json` `JsonElement`s.
 
 ## The problem
 
@@ -80,8 +81,8 @@ serde_json, or nlohmann would land on every user.
   times faster. Exact number comparison still needs the int, float, or
   decimal kind, which hosts know.
 - **Repeated names:** Python, JS, serde, and Jackson keep the last;
-  `JsonElement` keeps all, so its adapter must give only the last, as
-  Rootling does (open question 6).
+  `JsonElement` keeps all, so its navigator gives only the last, at
+  the name's first place, as Rootling's trees do (open question 6).
 - **Numbers:** JS has only doubles, so 2^53 + 1 is lost when parsed, not
   queried ([JavaScript](#javascript)); Python ints and Jackson's
   `BigDecimal` exceed 64 bits and go as decimal text; serde's
@@ -99,11 +100,11 @@ serde_json, or nlohmann would land on every user.
 ## Recommendation
 
 Done: the engine is generic over a navigator, as round two kept trees
-within the budget, and JavaScript and Python have connected navigators
-(round three). Next, perhaps one for C#'s in-box `System.Text.Json`,
-with the tree as the fallback, and host-written adapters as optional
-files for third-party models (Jackson, serde_json, nlohmann, Lua
-libraries). The tree API stays as it was. Python's navigator stays
+within the budget, and C#, JavaScript, and Python have connected
+navigators over their in-box JSON values (rounds three and four), with
+the tree as the fallback. Next, perhaps host-written adapters as
+optional files for third-party models (Jackson, serde_json, nlohmann,
+Lua libraries). The tree API stays as it was. Python's navigator stays
 experimental until it has users; faster `std/json` parsing still
 helps every library.
 
@@ -272,3 +273,61 @@ query, median milliseconds of 11 (Node 24):
 | `$.orders[?(length(@.items) > 3)].id` | 151 | 24 | none (no `length`) |
 
 `JSON.parse` alone took 14 ms, and `parseJson` 118 to 138.
+
+## Round four (2026-12-29)
+
+**C#.** `HostJsonNavigator` is connected for C# too
+(`src/HostJsonNavigator.cs`), over System.Text.Json's `JsonElement`,
+boxed, as `JsonDocument` gives it: `nodesIn(document.RootElement,
+navigator)`. Not `JsonNode`, the mutable model: on .NET 6 its
+`JsonObject` throws on a repeated name, its values wrap `JsonElement`s
+anyway, and one model keeps the navigator small;
+`JsonSerializer.SerializeToElement(node)` gives an element of one.
+`JsonElement` is in the box, so Rootling gains no dependency. It
+differs from trees less than other hosts:
+
+- Numbers come from their text, so their kinds are `parseJson`'s:
+  integers without a fraction or exponent that fit in 64 bits, finite
+  doubles with either, and number text otherwise (`1e400`,
+  `9223372036854775808`), compared exactly. One difference:
+  `parseJson` gives -2^63 as number text, for now, and `JsonElement`
+  an integer; they compare the same. (Python's `json` gives `1e400` as
+  infinity, a double.)
+- `JsonElement` keeps repeated names, so the navigator gives each
+  name once, at its first place, with its last value, as trees walk.
+  Walking an object reads its members into pooled arrays to check;
+  `TryGetProperty` already finds a name's last value.
+- The document must stay undisposed while results are read: they're
+  its elements.
+- An index into an array of objects or arrays scans from its start, as
+  `JsonDocument` has no table of them, so `[-1]` on the large
+  document's 2,000 customers takes 13 µs where a tree takes 1.4.
+
+Tests beside the navigator now run each host navigator on its host's
+own values, through a kept connected `hostJsonOf` (`parseJson`
+elsewhere), against the tree: repeated names, every kind, and, on
+hosts that keep integers exactly, numbers past 2^53 and 64 bits.
+
+**Query speed** (19 queries, medium and large documents, geometric
+mean per round, two rounds, .NET 6.0.10): trees took 1.01 and 1.02 of
+round three's time, as the engine didn't change. The host navigator
+took 1.01 to 1.02 of the tree's on the large document and 1.14 to 1.24
+on the medium one: each node is boxed, a number parsed again when
+read, a string copied, while the large tree costs more in memory
+traffic. Slowest: the union with `[-1]`, 8.8 times, then filters on
+the medium document, 1.5; fastest `length()`, 0.5.
+
+**End to end,** loading the large document (2.6 MB) and one query,
+median milliseconds of 11:
+
+| Query | `parseJson` + query | `JsonDocument` + host | JsonPath.Net (`JsonNode`) |
+|---|---|---|---|
+| `$.store.name` | 89 | 15 | 18 |
+| `$.products[?(@.price < 20)].sku` | 93 | 18 | 26 |
+| `$.orders[?(@.items[?(@.qty > 4)])].id` | 107 | 24 | 53 |
+| `$..*` | 192 | 103 | 179 |
+| `$.orders[?(length(@.items) > 3)].id` | 100 | 18 | 32 |
+
+`parseJson` alone took 89 ms, and `JsonDocument.Parse` 15 to 21. The
+compliance suite passes 749 of 753 through the tree and all three host
+navigators, the same 4 failing.
