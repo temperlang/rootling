@@ -77,7 +77,7 @@ public types, since C# makes Temper's private constructors public.
 
       /** The nodes the query selects from `document`, walked by `navigator`. */
       public nodesIn(document: AnyValue, navigator: JsonNavigator): List<LocatedNode> {
-        let root = new Located(document, navigator, null, null, 0);
+        let root = Located.root(document, navigator);
         query.select(new Run(navigator, root), root)
       }
 
@@ -105,7 +105,8 @@ how nodes link to their parents stays Rootling's own.
 
 Each node links to the node it's a member or element of, with its name
 there or its index, and paths are built from those links only when
-asked for.
+asked for. A root has no parent; other nodes are made from theirs, by
+`child` and `element` below, and share its navigator.
 
     class Located(
       public hostValue: AnyValue,
@@ -114,6 +115,10 @@ asked for.
       private name: String?,
       private index: Int,
     ) extends LocatedNode {
+      public static root(document: AnyValue, navigator: JsonNavigator): Located {
+        new Located(document, navigator, null, null, 0)
+      }
+
       public get value(): JsonSyntaxTree { navigator.toTree(hostValue) }
 
       public get path(): NormalizedPath {
@@ -134,6 +139,23 @@ asked for.
         elements.reverse();
         new NormalizedPath(elements.toList())
       }
+    }
+
+Selectors hold nodes as `LocatedNode`s, so `child` and `element` are
+extensions of it, not methods of `Located`. `child` takes what a
+navigator's visit gives: a member's `name`, or an element's `index`
+with `name` null.
+
+    @extension("child")
+    let locatedChild(parent: LocatedNode, value: AnyValue, name: String?, index: Int): LocatedNode {
+      new Located(value, parent.navigator, parent, name, index)
+    }
+
+    /** `parent`'s array element at `index`, which is in range. */
+    @extension("element")
+    let locatedElement(parent: LocatedNode, index: Int): LocatedNode {
+      let navigator = parent.navigator;
+      new Located(navigator.element(parent.hostValue, index), navigator, parent, null, index)
     }
 
 ## Normalized paths

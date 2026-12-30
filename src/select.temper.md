@@ -74,9 +74,8 @@ whether it was written in a singular form, with no blanks in brackets.
       public select(node: LocatedNode, run: Run, out: ListBuilder<LocatedNode>): Void {
         for (let selector of selectors) { selector.select(node, run, out); }
         if (descendant) {
-          let navigator = run.navigator;
-          navigator.forEachChild(node.hostValue) { name: String?, i: Int, child: AnyValue =>
-            select(new Located(child, navigator, node, name, i), run, out);
+          run.navigator.forEachChild(node.hostValue) { name: String?, i: Int, child: AnyValue =>
+            select(node.child(child, name, i), run, out);
           }
         }
       }
@@ -104,9 +103,8 @@ that name (§2.3.1).
 
     class NameSelector(public name: String) extends Selector {
       public select(node: LocatedNode, run: Run, out: ListBuilder<LocatedNode>): Void {
-        let navigator = run.navigator;
-        navigator.forMember(node.hostValue, name) { name: String?, i: Int, member: AnyValue =>
-          out.add(new Located(member, navigator, node, name, i));
+        run.navigator.forMember(node.hostValue, name) { name: String?, i: Int, member: AnyValue =>
+          out.add(node.child(member, name, i));
         }
       }
 
@@ -119,9 +117,8 @@ A wildcard, `*`, picks every member or element (§2.3.2).
 
     class WildcardSelector extends Selector {
       public select(node: LocatedNode, run: Run, out: ListBuilder<LocatedNode>): Void {
-        let navigator = run.navigator;
-        navigator.forEachChild(node.hostValue) { name: String?, i: Int, child: AnyValue =>
-          out.add(new Located(child, navigator, node, name, i));
+        run.navigator.forEachChild(node.hostValue) { name: String?, i: Int, child: AnyValue =>
+          out.add(node.child(child, name, i));
         }
       }
     }
@@ -132,10 +129,8 @@ the end when it's negative (§2.3.3). Indices are within I-JSON's
 
     class IndexSelector(public index: Int64) extends Selector {
       public select(node: LocatedNode, run: Run, out: ListBuilder<LocatedNode>): Void {
-        let navigator = run.navigator;
-        let value = node.hostValue;
-        let i = arrayIndex(index, navigator.arrayLength(value));
-        if (i >= 0) { out.add(new Located(navigator.element(value, i), navigator, node, null, i)); }
+        let i = arrayIndex(index, run.navigator.arrayLength(node.hostValue));
+        if (i >= 0) { out.add(node.element(i)); }
       }
 
       public child(navigator: JsonNavigator, value: AnyValue): AnyValue {
@@ -162,9 +157,7 @@ array's ends, and negative ones count from the end.
       public step: Int64,
     ) extends Selector {
       public select(node: LocatedNode, run: Run, out: ListBuilder<LocatedNode>): Void {
-        let navigator = run.navigator;
-        let value = node.hostValue;
-        let length = navigator.arrayLength(value);
+        let length = run.navigator.arrayLength(node.hostValue);
         if (length < 0 || step == 0i64) { return; }
         let n = length.toInt64();
         if (step > 0i64) {
@@ -173,7 +166,7 @@ array's ends, and negative ones count from the end.
           var i = lower;
           while (i < upper) {
             let at = i.toInt32Unsafe();
-            out.add(new Located(navigator.element(value, at), navigator, node, null, at));
+            out.add(node.element(at));
             i += step;
           }
         } else {
@@ -182,7 +175,7 @@ array's ends, and negative ones count from the end.
           var i = upper;
           while (lower < i) {
             let at = i.toInt32Unsafe();
-            out.add(new Located(navigator.element(value, at), navigator, node, null, at));
+            out.add(node.element(at));
             i += step;
           }
         }
@@ -200,9 +193,8 @@ the expression is true, each in turn the current node, `@` (§2.3.5).
 
     class FilterSelector(public test: LogicalExpr) extends Selector {
       public select(node: LocatedNode, run: Run, out: ListBuilder<LocatedNode>): Void {
-        let navigator = run.navigator;
-        navigator.forEachChild(node.hostValue) { name: String?, i: Int, child: AnyValue =>
-          let candidate = new Located(child, navigator, node, name, i);
+        run.navigator.forEachChild(node.hostValue) { name: String?, i: Int, child: AnyValue =>
+          let candidate = node.child(child, name, i);
           if (test.test(run, candidate)) { out.add(candidate); }
         }
       }
