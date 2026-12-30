@@ -143,9 +143,8 @@
           Every node comes with its normalized path, RFC 9535&#8217;s one
           way of writing where a node is: names in single quotes, with
           the same escapes everywhere, so paths can be compared as text.
-          A path is also a list of names and indexes, so turning it into
-          a JSON Pointer (RFC 6901), or following it in another tree,
-          takes a few lines:
+          A path is also a list of names and indexes, and converts to a
+          JSON Pointer (RFC 6901), which parses, formats, and resolves:
         </p>
 <!--PATHS_CODE-->
         <p class="output-label">What every language prints</p>
@@ -211,8 +210,9 @@
             <strong><!--CTS_SKIPPED--> wait on Unicode support.</strong>
             They use Unicode categories, such as <code>\p{Lu}</code>, in
             I-Regexps, which Temper&#8217;s regex library doesn&#8217;t
-            have yet. Until it does, such a pattern matches nothing, so
-            those filters select nothing.
+            have yet. Until it does, a query with one in its pattern
+            doesn&#8217;t compile, saying why, rather than quietly
+            selecting nothing.
           </li>
           <li>
             <strong>Filters are parsed, never evaluated.</strong>

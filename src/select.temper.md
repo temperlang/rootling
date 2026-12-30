@@ -76,7 +76,7 @@ whether it was written in a singular form, with no blanks in brackets.
         if (descendant) {
           let navigator = run.navigator;
           navigator.forEachChild(node.hostValue) { name: String?, i: Int, child: AnyValue =>
-            select(new LocatedNode(child, navigator, node, name, i), run, out);
+            select(new Located(child, navigator, node, name, i), run, out);
           }
         }
       }
@@ -106,7 +106,7 @@ that name (§2.3.1).
       public select(node: LocatedNode, run: Run, out: ListBuilder<LocatedNode>): Void {
         let navigator = run.navigator;
         navigator.forMember(node.hostValue, name) { name: String?, i: Int, member: AnyValue =>
-          out.add(new LocatedNode(member, navigator, node, name, i));
+          out.add(new Located(member, navigator, node, name, i));
         }
       }
 
@@ -121,7 +121,7 @@ A wildcard, `*`, picks every member or element (§2.3.2).
       public select(node: LocatedNode, run: Run, out: ListBuilder<LocatedNode>): Void {
         let navigator = run.navigator;
         navigator.forEachChild(node.hostValue) { name: String?, i: Int, child: AnyValue =>
-          out.add(new LocatedNode(child, navigator, node, name, i));
+          out.add(new Located(child, navigator, node, name, i));
         }
       }
     }
@@ -135,7 +135,7 @@ the end when it's negative (§2.3.3). Indices are within I-JSON's
         let navigator = run.navigator;
         let value = node.hostValue;
         let i = arrayIndex(index, navigator.arrayLength(value));
-        if (i >= 0) { out.add(new LocatedNode(navigator.element(value, i), navigator, node, null, i)); }
+        if (i >= 0) { out.add(new Located(navigator.element(value, i), navigator, node, null, i)); }
       }
 
       public child(navigator: JsonNavigator, value: AnyValue): AnyValue {
@@ -173,7 +173,7 @@ array's ends, and negative ones count from the end.
           var i = lower;
           while (i < upper) {
             let at = i.toInt32Unsafe();
-            out.add(new LocatedNode(navigator.element(value, at), navigator, node, null, at));
+            out.add(new Located(navigator.element(value, at), navigator, node, null, at));
             i += step;
           }
         } else {
@@ -182,7 +182,7 @@ array's ends, and negative ones count from the end.
           var i = upper;
           while (lower < i) {
             let at = i.toInt32Unsafe();
-            out.add(new LocatedNode(navigator.element(value, at), navigator, node, null, at));
+            out.add(new Located(navigator.element(value, at), navigator, node, null, at));
             i += step;
           }
         }
@@ -202,7 +202,7 @@ the expression is true, each in turn the current node, `@` (§2.3.5).
       public select(node: LocatedNode, run: Run, out: ListBuilder<LocatedNode>): Void {
         let navigator = run.navigator;
         navigator.forEachChild(node.hostValue) { name: String?, i: Int, child: AnyValue =>
-          let candidate = new LocatedNode(child, navigator, node, name, i);
+          let candidate = new Located(child, navigator, node, name, i);
           if (test.test(run, candidate)) { out.add(candidate); }
         }
       }

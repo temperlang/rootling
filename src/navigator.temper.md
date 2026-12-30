@@ -17,18 +17,23 @@ JSON null. `memberOr` gives `missing` instead when there's no member
 of that name. Members come in the host's order, each name once (the
 last, where a host keeps repeats).
 
-Walking asks only what each step needs: `memberOr`, `forMember`, and
-`forEachChild` do nothing for nodes they don't apply to, and
-`arrayLength` is -1 for anything but an array, so a step on a tree
-costs a type test or two, as it would without a navigator. Only
-comparisons and copies ask a node's `kind`:
+Walking asks only what each step needs: `memberOr` gives `missing`,
+and `forMember` and `forEachChild` do nothing, for nodes they don't
+apply to, and `arrayLength` is -1 for anything but an array, so a step
+on a tree costs a type test or two, as it would without a navigator.
+Only comparisons and copies ask a node's `kind`, one of these.
+
+Kinds are plain `Int`s, so navigators return them, and functions test
+them, without allocating. Their names and values are stable: they
+won't change, and navigators written in a host language may return the
+numbers themselves.
 
     export let kindObject = 0;
     export let kindArray = 1;
     export let kindString = 2;
-    /** A number that is an integer in 64 bits: `int64Of`. */
+    /** A number that is an integer in 64 bits: `integerOf`. */
     export let kindInteger = 3;
-    /** A double: `float64Of`. */
+    /** A double: `floatOf`. */
     export let kindFloat = 4;
     /** A number as text, too big for the others: `numberTextOf`. */
     export let kindNumberText = 5;
@@ -36,11 +41,17 @@ comparisons and copies ask a node's `kind`:
     export let kindFalse = 7;
     export let kindNull = 8;
 
+Numbers are 64-bit, since JSON's integers routinely pass 32 bits (ids,
+timestamps, and I-JSON's range, up to 2^53 − 1).
+
+A navigator mustn't throw or panic on a node it gave: running a query
+never fails only because navigators, and functions, don't.
+
     export interface JsonNavigator {
       public kind(node: AnyValue): Int;
       /** An object's member named `name`, or `missing` if none or not an object. */
       public memberOr(node: AnyValue, name: String, missing: AnyValue): AnyValue;
-      /** Visits an object's member named `name`, if any. */
+      /** Visits an object's member named `name`, if any: `memberOr`, without a sentinel to test. */
       public forMember(node: AnyValue, name: String, visit: ChildVisitor): Void;
       /** Each member of an object, or element of an array, in order; none for others. */
       public forEachChild(node: AnyValue, visit: ChildVisitor): Void;
@@ -51,11 +62,11 @@ comparisons and copies ask a node's `kind`:
       /** An object's members. */
       public memberCount(node: AnyValue): Int;
       public stringOf(node: AnyValue): String;
-      public int64Of(node: AnyValue): Int64;
-      public float64Of(node: AnyValue): Float64;
+      public integerOf(node: AnyValue): Int64;
+      public floatOf(node: AnyValue): Float64;
       public numberTextOf(node: AnyValue): String;
-      /** The node as a `std/json` tree, for functions and `LocatedNode.value`. */
-      public toTree(node: AnyValue): JsonSyntaxTree;
+      /** The node as a `std/json` tree, for functions and `LocatedNode.value`: by default, a deep copy. */
+      public toTree(node: AnyValue): JsonSyntaxTree { treeOf(this, node) }
     }
 
 A child's visit gets a member's name and 0, or null and an element's
@@ -133,18 +144,20 @@ index.
 
       public stringOf(node: AnyValue): String { (node as JsonString orelse panic()).content }
 
-      public int64Of(node: AnyValue): Int64 {
+      public integerOf(node: AnyValue): Int64 {
         if (node is JsonInt32) { node.content.toInt64() } else { (node as JsonInt64 orelse panic()).content }
       }
 
-      public float64Of(node: AnyValue): Float64 { (node as JsonFloat64 orelse panic()).content }
+      public floatOf(node: AnyValue): Float64 { (node as JsonFloat64 orelse panic()).content }
 
       public numberTextOf(node: AnyValue): String { (node as JsonNumeric orelse panic()).asJsonNumericToken() }
 
       public toTree(node: AnyValue): JsonSyntaxTree { node as JsonSyntaxTree orelse panic() }
     }
 
-    export let jsonTreeNavigator: JsonNavigator = new JsonTreeNavigator();
+It's stateless, so Rootling keeps one.
+
+    let jsonTreeNavigator: JsonNavigator = new JsonTreeNavigator();
 
 Any navigator's node as a tree, copied deeply.
 
@@ -166,8 +179,8 @@ Any navigator's node as a tree, copied deeply.
           new JsonArray(elements.toList())
         }
         kindString -> new JsonString(navigator.stringOf(node));
-        kindInteger -> new JsonInt64(navigator.int64Of(node));
-        kindFloat -> new JsonFloat64(navigator.float64Of(node));
+        kindInteger -> new JsonInt64(navigator.integerOf(node));
+        kindFloat -> new JsonFloat64(navigator.floatOf(node));
         kindNumberText -> new JsonNumericToken(navigator.numberTextOf(node));
         kindTrue -> new JsonBoolean(true);
         kindFalse -> new JsonBoolean(false);
@@ -213,8 +226,8 @@ for how each host's values differ from trees.
       public element(node: AnyValue, index: Int): AnyValue { jsonTreeNavigator.element(node, index) }
       public memberCount(node: AnyValue): Int { jsonTreeNavigator.memberCount(node) }
       public stringOf(node: AnyValue): String { jsonTreeNavigator.stringOf(node) }
-      public int64Of(node: AnyValue): Int64 { jsonTreeNavigator.int64Of(node) }
-      public float64Of(node: AnyValue): Float64 { jsonTreeNavigator.float64Of(node) }
+      public integerOf(node: AnyValue): Int64 { jsonTreeNavigator.integerOf(node) }
+      public floatOf(node: AnyValue): Float64 { jsonTreeNavigator.floatOf(node) }
       public numberTextOf(node: AnyValue): String { jsonTreeNavigator.numberTextOf(node) }
       public toTree(node: AnyValue): JsonSyntaxTree { jsonTreeNavigator.toTree(node) }
     }
@@ -224,15 +237,14 @@ for how each host's values differ from trees.
 A navigator of a program's own, over a small tree of `Fake` nodes,
 runs the same engine: selectors, filters comparing with literals,
 functions, and paths. Each value comes back as the navigator's own
-node, and `value` copies it into a `std/json` tree.
+node, and `value` copies it into a `std/json` tree, with `toTree`'s
+default.
 
     class Fake(public kind: Int, public text: String, public names: List<String>, public items: List<Fake>) extends HeldValue {}
 
     let fake(kind: Int, text: String): Fake { new Fake(kind, text, [], []) }
 
     class FakeNavigator extends JsonNavigator {
-      /** How many times a node was copied into a tree. */
-      public var copies: Int = 0;
       public kind(node: AnyValue): Int { (node as Fake orelse panic()).kind }
       public memberOr(node: AnyValue, name: String, missing: AnyValue): AnyValue {
         let f = node as Fake orelse panic();
@@ -262,12 +274,31 @@ node, and `value` copies it into a `std/json` tree.
       public memberCount(node: AnyValue): Int { (node as Fake orelse panic()).names.length }
       public element(node: AnyValue, index: Int): AnyValue { (node as Fake orelse panic()).items[index] }
       public stringOf(node: AnyValue): String { (node as Fake orelse panic()).text }
-      public int64Of(node: AnyValue): Int64 { (node as Fake orelse panic()).text.toInt64() orelse panic() }
-      public float64Of(node: AnyValue): Float64 { (node as Fake orelse panic()).text.toFloat64() orelse panic() }
+      public integerOf(node: AnyValue): Int64 { (node as Fake orelse panic()).text.toInt64() orelse panic() }
+      public floatOf(node: AnyValue): Float64 { (node as Fake orelse panic()).text.toFloat64() orelse panic() }
       public numberTextOf(node: AnyValue): String { (node as Fake orelse panic()).text }
+    }
+
+Another navigator's nodes, counting the copies into trees, in a held
+counter, so no navigator method changes its navigator.
+
+    class Counter { public var count: Int = 0; }
+
+    class CopyCountingNavigator(private inner: JsonNavigator, public copies: Counter) extends JsonNavigator {
+      public kind(node: AnyValue): Int { inner.kind(node) }
+      public memberOr(node: AnyValue, name: String, missing: AnyValue): AnyValue { inner.memberOr(node, name, missing) }
+      public forMember(node: AnyValue, name: String, visit: ChildVisitor): Void { inner.forMember(node, name, visit); }
+      public forEachChild(node: AnyValue, visit: ChildVisitor): Void { inner.forEachChild(node, visit); }
+      public arrayLength(node: AnyValue): Int { inner.arrayLength(node) }
+      public element(node: AnyValue, index: Int): AnyValue { inner.element(node, index) }
+      public memberCount(node: AnyValue): Int { inner.memberCount(node) }
+      public stringOf(node: AnyValue): String { inner.stringOf(node) }
+      public integerOf(node: AnyValue): Int64 { inner.integerOf(node) }
+      public floatOf(node: AnyValue): Float64 { inner.floatOf(node) }
+      public numberTextOf(node: AnyValue): String { inner.numberTextOf(node) }
       public toTree(node: AnyValue): JsonSyntaxTree {
-        copies += 1;
-        treeOf(this, node)
+        copies.count += 1;
+        inner.toTree(node)
       }
     }
 
@@ -280,7 +311,8 @@ node, and `value` copies it into a `std/json` tree.
         ]),
         new Fake(kindObject, "", ["c"], [fake(kindString, "y")]),
       ]);
-      let navigator = new FakeNavigator();
+      let copies = new Counter();
+      let navigator = new CopyCountingNavigator(new FakeNavigator(), copies);
       let pathsIn(query: String): String {
         (JsonPath.compile(query) orelse panic()).nodesIn(document, navigator).join(" ") { n => n.path.toString() }
       }
@@ -307,17 +339,17 @@ node, and `value` copies it into a `std/json` tree.
       assert(pathsIn("$[?value(@.*) == $.b.c]") == "$['b']");
       assert(pathsIn("$[?length(value(@.c)) == 1]") == "$['b']");
       let pathsWithIn(query: String): String {
-        (JsonPath.compileWith(query, testExtensions()) orelse panic()).nodesIn(document, navigator).join(" ") { n => n.path.toString() }
+        (JsonPath.compile(query, testExtensions()) orelse panic()).nodesIn(document, navigator).join(" ") { n => n.path.toString() }
       }
       assert(pathsWithIn("$[?first(@.*) == 'y']") == "$['b']");
       assert(pathsWithIn("$.a[?is_string(@)]") == "$['a'][1]");
       assert(pathsWithIn("$[?is_string(first(@.*))]") == "$['b']");
-      assert(navigator.copies == 0);
+      assert(copies.count == 0);
       let values = (JsonPath.compile("$.b.c") orelse panic()).valuesIn(document, navigator);
       assert((values[0] as Fake orelse panic()).text == "y");
       let node = (JsonPath.compile("$.b") orelse panic()).nodesIn(document, navigator)[0];
       assert(jsonText(node.value) == "{\"c\":\"y\"}");
-      assert(navigator.copies == 1);
+      assert(copies.count == 1);
     }
 
 The host navigator, on the host's own values as its own parser gives
@@ -389,7 +421,19 @@ The tree navigator gives what `nodes` and `values` give.
     test("the tree navigator") {
       let document = parseJson("{\"a\": [1, {\"b\": null}]}") orelse panic();
       let path = JsonPath.compile("$..*") orelse panic();
-      let byNavigator = path.nodesIn(document, jsonTreeNavigator).join(" ") { n => n.path.toString() };
+      let trees = new JsonTreeNavigator();
+      let byNavigator = path.nodesIn(document, trees).join(" ") { n => n.path.toString() };
       assert(byNavigator == path.nodes(document).join(" ") { n => n.path.toString() });
-      assert(path.valuesIn(document, jsonTreeNavigator).join(",") { v => jsonText(v as JsonSyntaxTree orelse panic()) } == "[1,{\"b\":null}],1,{\"b\":null},null");
+      assert(path.valuesIn(document, trees).join(",") { v => jsonText(v as JsonSyntaxTree orelse panic()) } == "[1,{\"b\":null}],1,{\"b\":null},null");
+    }
+
+Kinds are stable, names and values both, since navigators in host
+languages may return the numbers.
+
+    test("kinds are stable") {
+      let kinds = [
+        kindObject, kindArray, kindString, kindInteger, kindFloat,
+        kindNumberText, kindTrue, kindFalse, kindNull, kindNothing,
+      ];
+      assert(kinds.join(" ") { k => k.toString() } == "0 1 2 3 4 5 6 7 8 -1");
     }

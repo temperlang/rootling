@@ -37,10 +37,15 @@ export interface JsonNavigator {
   public arrayLength(node: AnyValue): Int;  // -1 if not an array
   public element(node: AnyValue, index: Int): AnyValue;
   public memberCount(node: AnyValue): Int;
-  public stringOf(node: AnyValue): String;  // also int64Of, float64Of, numberTextOf
-  public toTree(node: AnyValue): JsonSyntaxTree;
+  public stringOf(node: AnyValue): String;  // also integerOf, floatOf, numberTextOf
+  public toTree(node: AnyValue): JsonSyntaxTree { treeOf(this, node) }
 }
 ```
+
+(As of 2026-12-30, with `int64Of` and `float64Of` renamed and a
+default `toTree`. Dropping `forMember` for `memberOr` and a sentinel
+test was measured then and kept out: name steps slowed by up to 8x on
+JavaScript, whose type tests are slow, and 1.4x overall on Rust.)
 
 `JsonPath` has `nodesIn(document, navigator)` and `valuesIn`, giving
 nodes whose `hostValue` is the host's own value, so results need no

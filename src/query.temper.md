@@ -7,7 +7,10 @@ Documents are `std/json` trees, as `parseJson` gives them.
 
 Rootling's errors share one root, `RootlingError`. A `JsonPathError`
 says why a query isn't valid, and where: its offset counts code points
-from the query's start, so it's the same in every language.
+from the query's start, so it's the same in every language (in C#,
+Java, and JavaScript, whose strings count UTF-16 units, it isn't a
+`string` index past an astral character). Error types and offsets are
+stable API; message text isn't, and may improve.
 
     export sealed interface RootlingError extends Error {}
 
@@ -23,17 +26,20 @@ from the query's start, so it's the same in every language.
 `JsonPath.compile` compiles a query, or throws a `JsonPathError` when
 it isn't a valid RFC 9535 query: not well-formed, or not well-typed
 (RFC 9535 §2.1). Every check happens here, so running a compiled query
-never fails, and compiling is also how to check a query: there's no
-separate check, so validating a query and then using it compiles it
-once.
+never fails, as long as the navigator and any function extensions
+don't throw (one that does throws out of `nodes`). Compiling is also
+how to check a query: there's no separate check, so validating a query
+and then using it compiles it once.
 
 A compiled query gives the nodes it selects, in the order RFC 9535
 gives them, duplicates kept: `$[0,0]` selects the same node twice.
 Each node knows where it is, as a normalized path; `values` leaves the
 paths out.
 
-`JsonPath.compileWith` compiles a query that may also call a
-program's own [functions](functions.temper.md), checked the same way.
+Given `extensions`, a query may also call a program's own
+[functions](functions.temper.md), checked the same way. It's an
+optional parameter, as Celvet's `CelProgram.compile` takes its
+environment (`null` gives the default in C# and Rust).
 
 The compiled query is a private field, so its internal types stay out
 of the public API. The constructor is private too, and takes only
@@ -49,13 +55,11 @@ public types, since C# makes Temper's private constructors public.
         this.query = try new Parser(text, extensions.functions).parseQuery();
       }
 
-      /** Compiles `query`, or throws why and where it isn't valid. */
-      public static compile(query: String): JsonPath throws JsonPathError {
-        try new JsonPath(query, standardExtensions)
-      }
-
-      /** Compiles `query`, which may also call the functions `extensions` adds. */
-      public static compileWith(query: String, extensions: JsonPathExtensions): JsonPath throws JsonPathError {
+      /**
+       * Compiles `query`, which may also call the functions `extensions`
+       * adds, or throws why and where it isn't valid.
+       */
+      public static compile(query: String, extensions: JsonPathExtensions = standardExtensions): JsonPath throws JsonPathError {
         try new JsonPath(query, extensions)
       }
 
@@ -71,15 +75,9 @@ public types, since C# makes Temper's private constructors public.
         out.toList()
       }
 
-      /** The first node the query selects, or null if it selects none. */
-      public first(document: JsonSyntaxTree): LocatedNode? {
-        let found = nodes(document);
-        if (found.isEmpty) { null } else { found[0] }
-      }
-
       /** The nodes the query selects from `document`, walked by `navigator`. */
       public nodesIn(document: AnyValue, navigator: JsonNavigator): List<LocatedNode> {
-        let root = new LocatedNode(document, navigator, null, null, 0);
+        let root = new Located(document, navigator, null, null, 0);
         query.select(new Run(navigator, root), root)
       }
 
@@ -91,32 +89,44 @@ public types, since C# makes Temper's private constructors public.
       }
     }
 
-A node is a value and where it is in its document: the node it's a
-member or element of, and its name there or its index. Paths are built
-from those links only when asked for. `hostValue` is the value as its
-`navigator` walks it (for a `std/json` tree, the same as `value`).
+A node is a value and where it is in its document. Queries make them;
+programs only read them, so `LocatedNode` is a sealed interface, and
+how nodes link to their parents stays Rootling's own.
 
-    export class LocatedNode(
+    export sealed interface LocatedNode {
+      /** The value, as its `navigator` walks it (for a `std/json` tree, the same as `value`). */
+      public get hostValue(): AnyValue;
+      public get navigator(): JsonNavigator;
+      /** The value, as a `std/json` tree. */
+      public get value(): JsonSyntaxTree;
+      /** Where the node is, from the document's root. */
+      public get path(): NormalizedPath;
+    }
+
+Each node links to the node it's a member or element of, with its name
+there or its index, and paths are built from those links only when
+asked for.
+
+    class Located(
       public hostValue: AnyValue,
       public navigator: JsonNavigator,
       private parent: LocatedNode?,
       private name: String?,
       private index: Int,
-    ) {
-      /** The value, as a `std/json` tree. */
+    ) extends LocatedNode {
       public get value(): JsonSyntaxTree { navigator.toTree(hostValue) }
 
-      /** Where the node is, from the document's root. */
       public get path(): NormalizedPath {
         let elements = new ListBuilder<PathElement>();
         var name = this.name;
         var index = this.index;
         var next = parent;
         while (true) {
-          let up = next;
-          if (up == null) { break; }
+          let above = next;
+          if (above == null) { break; }
           let n = name;
           elements.add(if (n != null) { new NameElement(n) } else { new IndexElement(index) });
+          let up = above as Located orelse panic();
           name = up.name;
           index = up.index;
           next = up.parent;
@@ -239,16 +249,12 @@ text, then the paths.
 
 ### The API
 
-    test("values, first, and text") {
+    test("values and text") {
       let path = JsonPath.compile("$.a[*]") orelse panic();
       let document = parseJson("{\"a\": [1, \"x\"]}") orelse panic();
       assert(path.text == "$.a[*]");
       assert(path.values(document).join(",") { v => jsonText(v) } == "1,\"x\"");
-      // A local first: Java can't call a method on `x ?? panic()` (its
-      // ternary's type is Object).
-      let first = path.first(document) ?? panic();
-      assert(first.path.toString() == "$['a'][0]");
-      assert(path.first(parseJson("{}") orelse panic()) == null);
+      assert(path.nodes(document).join(" ") { n => n.path.toString() } == "$['a'][0] $['a'][1]");
     }
 
     test("compiling a bad query throws") {

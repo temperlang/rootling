@@ -70,10 +70,10 @@ class _connected:
         def string_of(self, node: object, /) -> str:
             return node  # type: ignore[return-value]
 
-        def int64_of(self, node: object, /) -> int:
+        def integer_of(self, node: object, /) -> int:
             return node  # type: ignore[return-value]
 
-        def float64_of(self, node: object, /) -> float:
+        def float_of(self, node: object, /) -> float:
             return node  # type: ignore[return-value]
 
         def number_text_of(self, node: object, /) -> str:

@@ -5,12 +5,9 @@
 // each language and checks it prints demos/tour/examples.txt.
 
 import java.util.List;
-import rootling.IndexElement;
 import rootling.JsonPath;
 import rootling.JsonPathException;
 import rootling.LocatedNode;
-import rootling.NameElement;
-import rootling.PathElement;
 import temper.std.json.JsonGlobal;
 import temper.std.json.JsonSyntaxTree;
 import temper.std.json.JsonTextProducer;
@@ -54,19 +51,11 @@ public class Examples {
         System.out.println();
 
         // snippet: paths
-        // Each node knows its normalized path, as text or as names and
-        // indexes, here made into a JSON Pointer (RFC 6901).
+        // Each node knows its normalized path, which converts to a JSON Pointer
+        // (RFC 6901), escapes and all.
         JsonSyntaxTree notes = JsonGlobal.parseJson("{\"it's\": {\"a/b\": [10, 20]}, \"~ok\": true}");
         for (LocatedNode node : JsonPath.compile("$..*").nodes(notes)) {
-            var pointer = new StringBuilder();
-            for (PathElement element : node.getPath().getElements()) {
-                if (element instanceof NameElement name) {
-                    pointer.append('/').append(name.getName().replace("~", "~0").replace("/", "~1"));
-                } else if (element instanceof IndexElement index) {
-                    pointer.append('/').append(index.getIndex());
-                }
-            }
-            System.out.println(node.getPath() + " " + pointer);
+            System.out.println(node.getPath() + " " + node.getPath().toPointer());
         }
         // end snippet
         System.out.println();

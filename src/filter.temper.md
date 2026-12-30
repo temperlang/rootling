@@ -91,12 +91,12 @@ A function's value brings its own navigator, so it's read apart.
       public test(run: Run, current: LocatedNode): Boolean {
         let lc = leftCall;
         let la = if (lc == null) { null } else { lc.valueOf(run, current) };
-        let a = if (la == null) { left.valueOf(run, current) } else { la.node };
+        let a = if (la == null) { left.valueOf(run, current) } else { la.hostValue };
         let na = if (la == null) { left.navigatorOf(run) } else { la.navigator };
         let ka = if (la == null) { left.kindOf(na, a) } else { la.kind };
         let rc = rightCall;
         let rb = if (rc == null) { null } else { rc.valueOf(run, current) };
-        let b = if (rb == null) { right.valueOf(run, current) } else { rb.node };
+        let b = if (rb == null) { right.valueOf(run, current) } else { rb.hostValue };
         let nb = if (rb == null) { right.navigatorOf(run) } else { rb.navigator };
         let kb = if (rb == null) { right.kindOf(nb, b) } else { rb.kind };
         when (op) {

@@ -50,7 +50,7 @@ fn main() -> ExitCode {
     let mut queries = Vec::new();
     let mut invalid = false;
     for text in &texts {
-        match JsonPath::compile(text.as_str()) {
+        match JsonPath::compile(text.as_str(), None) {
             Ok(query) => queries.push(query),
             Err(error) => {
                 eprint!("jpath: {}\n  {text}\n  {}^\n", error.message(), " ".repeat(error.offset() as usize));
@@ -93,7 +93,7 @@ fn main() -> ExitCode {
                 println!("{}", json(value));
             }
         } else if mode == "first" {
-            if let Some(node) = query.first(document.clone()) {
+            if let Some(node) = query.nodes(document.clone()).first() {
                 println!("{} = {}", node.path(), json(&node.value()));
             }
         } else {

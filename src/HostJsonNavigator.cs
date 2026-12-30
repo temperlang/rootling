@@ -141,12 +141,12 @@ public class HostJsonNavigator : IJsonNavigator
         return ((JsonElement)node).GetString()!;
     }
 
-    public long Int64_Of(object node)
+    public long IntegerOf(object node)
     {
         return ((JsonElement)node).GetInt64();
     }
 
-    public double Float64_Of(object node)
+    public double FloatOf(object node)
     {
         return ((JsonElement)node).GetDouble();
     }

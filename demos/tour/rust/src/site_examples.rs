@@ -4,8 +4,7 @@
 //! same example in every other language; demos/run.py runs this program in
 //! each language and checks it prints demos/tour/examples.txt.
 
-use rootling::{IndexElement, JsonPath, NameElement};
-use temper_core::cast;
+use rootling::JsonPath;
 use temper_std::json::{parse_json, JsonProducer, JsonSyntaxTree, JsonTextProducer};
 
 /// A std/json tree as JSON text.
@@ -18,7 +17,7 @@ fn json(value: &JsonSyntaxTree) -> String {
 /// Runs a query on a document, printing each node's path and value.
 fn show(query: &str, document: &JsonSyntaxTree) {
     println!("{query}");
-    for node in JsonPath::compile(query).unwrap().nodes(document.clone()).iter() {
+    for node in JsonPath::compile(query, None).unwrap().nodes(document.clone()).iter() {
         println!("  {} = {}", node.path(), json(&node.value()));
     }
 }
@@ -35,7 +34,7 @@ fn main() {
         "$..book[?match(@.title, 'M.*') == true]",
     ] {
         println!("{query}");
-        match JsonPath::compile(query) {
+        match JsonPath::compile(query, None) {
             Ok(_) => println!("  ok"),
             Err(error) => println!("  error at {}: {}", error.offset(), error.message()),
         }
@@ -44,21 +43,12 @@ fn main() {
     println!();
 
     // snippet: paths
-    // Each node knows its normalized path, as text or as names and indexes,
-    // here made into a JSON Pointer (RFC 6901). `cast` tells which an
-    // element is.
+    // Each node knows its normalized path, which converts to a JSON Pointer
+    // (RFC 6901), escapes and all.
     let notes = parse_json(r#"{"it's": {"a/b": [10, 20]}, "~ok": true}"#).unwrap();
-    for node in JsonPath::compile("$..*").unwrap().nodes(notes).iter() {
+    for node in JsonPath::compile("$..*", None).unwrap().nodes(notes).iter() {
         let path = node.path();
-        let mut pointer = String::new();
-        for element in path.elements().iter() {
-            if let Some(name) = cast::<NameElement>(element.clone()) {
-                pointer += &format!("/{}", name.name().replace('~', "~0").replace('/', "~1"));
-            } else if let Some(index) = cast::<IndexElement>(element.clone()) {
-                pointer += &format!("/{}", index.index());
-            }
-        }
-        println!("{path} {pointer}");
+        println!("{path} {}", path.to_pointer().to_string());
     }
     // end snippet
     println!();

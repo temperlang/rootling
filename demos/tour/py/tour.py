@@ -89,9 +89,9 @@ def main() -> None:
             for value in query.values(document):
                 print(json(value))
         elif mode == "first":
-            node = query.first(document)
-            if node is not None:
-                print(f"{node.path} = {json(node.value)}")
+            nodes = query.nodes(document)
+            if nodes:
+                print(f"{nodes[0].path} = {json(nodes[0].value)}")
         else:
             for node in query.nodes(document):
                 print(f"{node.path} = {json(node.value)}")

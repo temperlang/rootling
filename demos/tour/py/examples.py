@@ -5,7 +5,7 @@ same example in every other language; demos/run.py runs this program in
 each language and checks it prints demos/tour/examples.txt.
 """
 
-from rootling import IndexElement, JsonPath, JsonPathError, NameElement
+from rootling import JsonPath, JsonPathError
 from temper_std.json import JsonSyntaxTree, JsonTextProducer, parse_json
 
 
@@ -43,17 +43,11 @@ for query in [
 print()
 
 # snippet: paths
-# Each node knows its normalized path, as text or as names and indexes,
-# here made into a JSON Pointer (RFC 6901).
+# Each node knows its normalized path, which converts to a JSON Pointer
+# (RFC 6901), escapes and all.
 notes = parse_json("""{"it's": {"a/b": [10, 20]}, "~ok": true}""")
 for node in JsonPath.compile("$..*").nodes(notes):
-    pointer = ""
-    for element in node.path.elements:
-        if isinstance(element, NameElement):
-            pointer += "/" + element.name.replace("~", "~0").replace("/", "~1")
-        elif isinstance(element, IndexElement):
-            pointer += f"/{element.index}"
-    print(f"{node.path} {pointer}")
+    print(f"{node.path} {node.path.to_pointer()}")
 # end snippet
 print()
 

@@ -7,12 +7,14 @@ result types, which a query must use correctly to compile (§2.4.3).
     let { JsonSyntaxTree, JsonString, JsonObject, JsonInt32, parseJson } = import("std/json");
     let { Regex, entire } = import("std/regex");
     let { parseIRegexp } = import("../deps/temper-regex-parser/iregexp");
+    let { RegexSyntaxError } = import("../deps/temper-regex-parser/shared");
 
 ## Types
 
 A parameter or result is of one of the RFC's three types (§2.4.1): a
 value or Nothing (ValueType), true or false (LogicalType), or a list of
-nodes (NodesType).
+nodes (NodesType). There are only these three, each one object, so
+they have no `==`: Rootling tells them apart by name.
 
     export class FunctionType {
       /** The RFC's name for the type: `ValueType`, `LogicalType`, or `NodesType`. */
@@ -24,18 +26,19 @@ nodes (NodesType).
 
       public toString(): String { name }
 
-      @operator("==")
-      public eq(other: FunctionType): Boolean { name == other.name }
-
       public static value = new FunctionType("ValueType");
       public static logical = new FunctionType("LogicalType");
       public static nodes = new FunctionType("NodesType");
     }
 
+    let isValueType(type: FunctionType): Boolean { type.name == FunctionType.value.name }
+    let isLogicalType(type: FunctionType): Boolean { type.name == FunctionType.logical.name }
+    let isNodesType(type: FunctionType): Boolean { type.name == FunctionType.nodes.name }
+
     let typeName(type: FunctionType): String {
-      if (type == FunctionType.value) {
+      if (isValueType(type)) {
         "a value"
-      } else if (type == FunctionType.logical) {
+      } else if (isLogicalType(type)) {
         "a logical value"
       } else {
         "nodes"
@@ -54,8 +57,8 @@ makes one of a `std/json` tree, or Nothing of null, and `value` copies
 any back into a tree, or gives null for Nothing.
 
     export class ValueArg(
-      /** The node, as `navigator` walks it; unless `isNothing`. */
-      public node: AnyValue,
+      /** The node, as `navigator` walks it, as `LocatedNode.hostValue` is; unless `isNothing`. */
+      public hostValue: AnyValue,
       public navigator: JsonNavigator,
     ) extends FunctionArg {
       /** A tree's value, or Nothing for null. */
@@ -63,16 +66,16 @@ any back into a tree, or gives null for Nothing.
         new ValueArg(value ?? nothing, jsonTreeNavigator)
       }
 
-      public get isNothing(): Boolean { node is Nothing }
+      public get isNothing(): Boolean { hostValue is Nothing }
 
       /** The node's kind, as `JsonNavigator.kind` gives it, or `kindNothing`. */
       public get kind(): Int {
-        if (node is Nothing) { kindNothing } else { navigator.kind(node) }
+        if (hostValue is Nothing) { kindNothing } else { navigator.kind(hostValue) }
       }
 
       /** The node as a `std/json` tree, copied unless it is one, or null for Nothing. */
       public get value(): JsonSyntaxTree? {
-        if (node is Nothing) { null } else { navigator.toTree(node) }
+        if (hostValue is Nothing) { null } else { navigator.toTree(hostValue) }
       }
     }
 
@@ -85,9 +88,10 @@ any back into a tree, or gives null for Nothing.
 A function, built in or a program's own. Its name is the one queries
 call it by, `[a-z][_a-z0-9]*`, and `call` gets one argument per
 parameter, each of its declared type, and must give a result of the
-declared type, without side effects (§2.4), and without failing, since
-running a query never fails. A result of the wrong type counts as
-Nothing, false, or no nodes.
+declared type, without side effects (§2.4), and without throwing or
+panicking, since running a query never fails: one that throws throws
+out of `nodes`. A result of the wrong type counts as Nothing, false,
+or no nodes.
 
     export interface JsonPathFunction {
       public get name(): String;
@@ -97,7 +101,7 @@ Nothing, false, or no nodes.
     }
 
 `JsonPathExtensions` adds functions to the RFC's five, for
-`JsonPath.compileWith`. Each name must be of the RFC's form and new,
+`JsonPath.compile`. Each name must be of the RFC's form and new,
 or it throws a `JsonPathFunctionError`. Names and types are read as
 queries compile, so they should stay the same.
 
@@ -164,7 +168,7 @@ else (§2.4.4).
         let value = arguments[0] as ValueArg orelse panic();
         if (value.isNothing) { return value; }
         let navigator = value.navigator;
-        let node = value.node;
+        let node = value.hostValue;
         // Arrays first, the commonest, with one test.
         var length = navigator.arrayLength(node);
         if (length < 0) {
@@ -239,9 +243,12 @@ says, not an error.
 
 I-Regexps are parsed by the I-Regexp dialect of the
 [Temper regex parser](https://github.com/temperlang/temper-regex-parser),
-a library Rootling depends on, and matched by `std/regex`. The dialect rejects Unicode categories (`\p{..}` and
-`\P{..}`) until `std/regex` has them, so patterns using them give false
-for now.
+a library Rootling depends on, and matched by `std/regex`. The dialect
+rejects Unicode categories (`\p{..}` and `\P{..}`) until `std/regex`
+has them. A query whose literal pattern uses one doesn't compile, with
+a `JsonPathError` saying so, rather than quietly matching nothing; a
+pattern from the document, read as the query runs, gives false, since
+running never fails.
 
     class MatchFunction(private whole: Boolean) extends JsonPathFunction {
       public get name(): String { if (whole) { "match" } else { "search" } }
@@ -258,10 +265,10 @@ A literal pattern, the usual case, compiles once, with the query: the
 parser asks for the function for each call's literal arguments, with
 null for the others.
 
-      public forCall(literals: List<JsonSyntaxTree?>): JsonPathFunction {
+      public forCall(literals: List<JsonSyntaxTree?>, at: Int): JsonPathFunction throws JsonPathError {
         let pattern = literals[1];
         if (pattern is JsonString) {
-          new LiteralMatchFunction(this, iRegexp(pattern.content, whole))
+          new LiteralMatchFunction(this, try literalRegex(pattern.content, whole, name, at))
         } else {
           this
         }
@@ -288,6 +295,35 @@ or null if the pattern isn't one. I-Regexp groups don't capture, so
       new Regex(if (whole) { entire(node) } else { node })
     }
 
+A literal pattern's regex, as `iRegexp` gives it, but throwing, at the
+pattern's offset `at` in the query, for a Unicode category. The
+dialect stops at a pattern's first problem, and says a category is
+valid but not supported yet; that problem is at a backslash followed
+by `p` or `P`, so an escaped backslash, as in `\\p`, never counts.
+
+    let literalRegex(pattern: String, whole: Boolean, name: String, at: Int): Regex? throws JsonPathError {
+      let category = do { parseIRegexp(pattern); "" } catch (e) { unsupportedCategory(pattern, e) };
+      if (!category.isEmpty) {
+        throw new JsonPathError("${name}() doesn't support Unicode categories like ${category} yet", at);
+      }
+      iRegexp(pattern, whole)
+    }
+
+The category, as `\p{Lu}`, if the parser's error is a valid one it
+doesn't support yet, or "".
+
+    let unsupportedCategory(pattern: String, error: RegexSyntaxError): String {
+      if (error.message.indexOf(" is not supported yet") == StringIndex.none) { return ""; }
+      let start = pattern.step(String.begin, error.offset);
+      if (!pattern.hasIndex(start) || pattern[start] != char'\\') { return ""; }
+      let letter = pattern.next(start);
+      if (!pattern.hasIndex(letter) || (pattern[letter] != char'p' && pattern[letter] != char'P')) { return ""; }
+      var end = letter;
+      while (pattern.hasIndex(end) && pattern[end] != char'}') { end = pattern.next(end); }
+      if (!pattern.hasIndex(end)) { return ""; }
+      pattern.slice(start, pattern.next(end))
+    }
+
     let matchesText(regex: Regex?, argument: FunctionArg): Boolean {
       if (regex == null) { return false; }
       let text = textOf(argument);
@@ -298,7 +334,7 @@ A value argument's string, or null if it isn't one.
 
     let textOf(argument: FunctionArg): String? {
       let value = argument as ValueArg orelse panic();
-      if (value.kind == kindString) { value.navigator.stringOf(value.node) } else { null }
+      if (value.kind == kindString) { value.navigator.stringOf(value.hostValue) } else { null }
     }
 
 ## Tests
@@ -326,8 +362,7 @@ characters.
 
 A pattern that isn't an I-Regexp, from the query or the document,
 gives false, not an error: RFC 9535 only asks for false. So does one
-past the size cap, and, for now, a Unicode category like `\p{Lu}`,
-which the dialect rejects until `std/regex` has categories.
+past the size cap.
 
     test("bad patterns give false") {
       assert(pathsOf("$[?match(@, '[')]", "[\"[\"]") == "");
@@ -336,7 +371,6 @@ which the dialect rejects until `std/regex` has categories.
       assert(pathsOf("$[?search(@, '\\\\d')]", "[\"1\", \"\\\\d\"]") == "");
       assert(pathsOf("$[?search(@, 'a{1001}')]", "[\"a\"]") == "");
       assert(pathsOf("$[?match(@, 'a{0,1000}')]", "[\"aaa\", \"b\"]") == "$[0]");
-      assert(pathsOf("$[?match(@, '\\\\p{Lu}')]", "[\"A\", \"a\"]") == "");
       assert(pathsOf("$[?match(@, null)]", "[\"a\"]") == "");
       let fromDocument = "{\"p\": [\"a+\", \"(\", \"b\", 1], \"t\": \"aa\"}";
       assert(pathsOf("$.p[?match($.t, @)]", fromDocument) == "$['p'][0]");
@@ -355,8 +389,26 @@ gives a `std/json` copy only when asked for one.
       let arg = ValueArg.ofTree(tree);
       assert(!arg.isNothing);
       assert(arg.kind == kindArray);
-      assert(arg.navigator.arrayLength(arg.node) == 2);
+      assert(arg.navigator.arrayLength(arg.hostValue) == 2);
       assert(jsonText(arg.value ?? panic()) == "[1,\"a\"]");
+    }
+
+Unicode categories, valid I-Regexps that `std/regex` can't match yet,
+make a literal pattern's query fail to compile, saying so, where the
+pattern is. An escaped backslash before `p` isn't a category, and an
+unknown category isn't an I-Regexp, so it gives false. Patterns from
+the document give false, as running never fails.
+
+    test("Unicode categories don't compile yet") {
+      let unsupported = "doesn't support Unicode categories like";
+      assert(errorOf("$[?match(@, '\\\\p{Lu}')]") == "match() ${unsupported} \\p{Lu} yet at 12");
+      assert(errorOf("$[?search(@, 'a[x\\\\P{Nd}]')]") == "search() ${unsupported} \\P{Nd} yet at 13");
+      assert(errorOf("$[?search(@.a, '\u{1F600}.\\\\p{L}') || @.b]") == "search() ${unsupported} \\p{L} yet at 15") {
+        errorOf("$[?search(@.a, '\u{1F600}.\\\\p{L}') || @.b]")
+      };
+      assert(pathsOf("$[?search(@, '\\\\\\\\p')]", "[\"\\\\p\", \"p\"]") == "$[0]");
+      assert(pathsOf("$[?match(@, '\\\\p{Xx}')]", "[\"A\"]") == "");
+      assert(pathsOf("$.p[?match($.t, @)]", "{\"p\": [\"\\\\p{Lu}\", \"A\"], \"t\": \"A\"}") == "$['p'][1]");
     }
 
 ### Function extensions
@@ -434,12 +486,12 @@ a value, which counts as Nothing.
     }
 
     let pathsWith(query: String, document: String): String {
-      let path = JsonPath.compileWith(query, testExtensions()) orelse panic();
+      let path = JsonPath.compile(query, testExtensions()) orelse panic();
       path.nodes(parseJson(document) orelse panic()).join(" ") { n => n.path.toString() }
     }
 
     let errorWith(query: String): String {
-      do { JsonPath.compileWith(query, testExtensions()); panic() } catch (e) { e.toString() }
+      do { JsonPath.compile(query, testExtensions()); panic() } catch (e) { e.toString() }
     }
 
     let registerError(names: List<String>): String {

@@ -135,7 +135,7 @@ export class HostJsonNavigator {
    * @param {unknown} node
    * @returns {bigint}
    */
-  int64Of(node) {
+  integerOf(node) {
     return typeof node === "bigint" ? node : BigInt(/** @type {number} */ (node));
   }
 
@@ -143,7 +143,7 @@ export class HostJsonNavigator {
    * @param {unknown} node
    * @returns {number}
    */
-  float64Of(node) {
+  floatOf(node) {
     return /** @type {number} */ (node);
   }
 

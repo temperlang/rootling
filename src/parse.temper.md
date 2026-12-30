@@ -522,7 +522,7 @@ arguments as given, each of its parameter's type.
         // `match` and `search` compile a literal pattern once, here. The
         // result type is read once too, so a call keeps the type it was
         // checked with.
-        let called = if (f is MatchFunction) { f.forCall(literals.toList()) } else { f };
+        let called = if (f is MatchFunction) { try f.forCall(literals.toList(), operands[1].at) } else { f };
         new FunctionCall(called, name, f.result, arguments.toList())
       }
 
@@ -539,10 +539,10 @@ value; and a function's argument depends on its parameter's type.
           is QueryOperand -> new ExistsExpr(operand.query);
           is CallOperand -> do {
             let result = operand.call.result;
-            if (result == FunctionType.value) {
+            if (isValueType(result)) {
               throw fail("${operand.call.name}() gives a value, not true or false; compare it", operand.at);
             }
-            new FunctionTest(operand.call, result == FunctionType.nodes)
+            new FunctionTest(operand.call, isNodesType(result))
           }
           else -> do {
             throw fail("a literal can't be a test; compare it with something", operand.at);
@@ -561,7 +561,7 @@ value; and a function's argument depends on its parameter's type.
           }
           is CallOperand -> do {
             let call = operand.call;
-            if (call.result != FunctionType.value) {
+            if (!isValueType(call.result)) {
               throw fail("${call.name}() gives ${typeName(call.result)}, which can't be compared", operand.at);
             }
             new FunctionValue(operand.call)
@@ -573,28 +573,28 @@ value; and a function's argument depends on its parameter's type.
       }
 
       private toArgument(operand: Operand, type: FunctionType, name: String): ArgumentExpr throws JsonPathError {
-        if (type == FunctionType.value) {
+        if (isValueType(type)) {
           if (operand is QueryOperand && !operand.query.singular) {
             throw fail("${name}() needs a value here, so a singular query", operand.at);
           }
           if (operand is LogicalOperand) {
             throw fail("${name}() needs a value here, not a logical expression", operand.at);
           }
-          if (operand is CallOperand && operand.call.result != FunctionType.value) {
+          if (operand is CallOperand && !isValueType(operand.call.result)) {
             throw fail("${name}() needs a value here, but ${operand.call.name}() gives ${typeName(operand.call.result)}", operand.at);
           }
           new ValueArgument(try toComparable(operand))
-        } else if (type == FunctionType.logical) {
+        } else if (isLogicalType(type)) {
           if (operand is LiteralOperand) {
             throw fail("${name}() needs a logical value here, not a literal", operand.at);
           }
-          if (operand is CallOperand && operand.call.result == FunctionType.value) {
+          if (operand is CallOperand && isValueType(operand.call.result)) {
             throw fail("${name}() needs a logical value here, but ${operand.call.name}() gives a value", operand.at);
           }
           new LogicalArgument(try toLogical(operand))
         } else if (operand is QueryOperand) {
           new NodesArgument(operand.query)
-        } else if (operand is CallOperand && operand.call.result == FunctionType.nodes) {
+        } else if (operand is CallOperand && isNodesType(operand.call.result)) {
           new CallArgument(operand.call)
         } else {
           throw fail("${name}() needs nodes here: a query", operand.at);

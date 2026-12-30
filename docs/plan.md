@@ -75,10 +75,32 @@ Out of 1.0: JSON Patch, query plus update, non-RFC extensions
    suite ([benchmarks](benchmarks.md)).
    *JSON Pointer and function extensions done* (2026-12-29):
    `JsonPointer`, tested with RFC 6901's own examples, and
-   `JsonPathExtensions` for `JsonPath.compileWith`, whose functions
+   `JsonPathExtensions` for `JsonPath.compile`, whose functions
    are type-checked as the built-ins are (§2.4.3). A result of the
    wrong type counts as Nothing, false, or no nodes, so running still
    never fails.
+   *API settled for 1.0* (2026-12-30), after a review of every
+   language's generated API, with these breaking changes:
+   - `compileWith(query, extensions)` is now `compile(query,
+     extensions)`, an optional parameter, as Celvet's `compile` takes
+     its environment.
+   - `first()` is gone: take the first of `nodes()`.
+   - `LocatedNode` is a sealed interface (`hostValue`, `navigator`,
+     `value`, `path`), so programs can't make nodes, and how nodes link
+     stays internal.
+   - `ValueArg.node` is `ValueArg.hostValue`, as on `LocatedNode`.
+   - `JsonNavigator`: `int64Of` and `float64Of` are `integerOf` and
+     `floatOf` (C# made them `Int64_Of`), matching `kindInteger` and
+     `kindFloat`; and `toTree` has a default, a deep copy. The
+     `kind…` constants keep their names and values, now documented as
+     stable. (`forMember` stays: name steps through `memberOr` and a
+     sentinel test were up to 8x slower on JavaScript.)
+   - `jsonTreeNavigator` isn't exported: use `new JsonTreeNavigator()`.
+   - `FunctionType` has no `==` (its three values are singletons), so
+     it's hashable in Python.
+   - A literal `match`/`search` pattern with a Unicode category
+     (`\p{Lu}`) no longer compiles quietly to false: the query fails
+     to compile, saying categories aren't supported yet.
 4. **Maybe:** JSON Patch, adapters for hosts' own JSON values, and
    query plus update.
 
@@ -121,8 +143,10 @@ query.
 
 Unicode categories (`\p{..}`, `\P{..}`) wait for `std/regex` to have
 them, with the general category tables and their version shared with
-Hrefine and Ordable; until then the dialect rejects them, so they give
-false.
+Hrefine and Ordable. Until then the dialect rejects them: a literal
+pattern using one fails to compile, saying categories aren't supported
+yet, rather than quietly matching nothing, and a pattern from the
+document gives false, since running never fails.
 
 ## Checking the RFC
 
@@ -166,11 +190,18 @@ numbers against the RFC's text before anything public cites them.
     `python-jsonpath` and `jsonpath-rfc9535` (PyPI), and
     `serde_json_path` (crates.io) as test-only tools?
 11. **API names:** decided: class entry points. `JsonPath` is a
-    class, with static `JsonPath.compile`, and no top-level functions.
-    Compiling is also the check: a separate `check`, which gave only
-    the error, made validate-then-use compile twice, so it's gone. Its
-    compiled query is a private field, so its internal types stay out
-    of the public API: Temper's export rule applies only to public
-    members. The constructor is private and takes only the text, since
-    C# makes Temper's private constructors public. Host-facing globals
-    may improve anyway with RFC 676.
+    class, with static `JsonPath.compile(query, extensions =
+    standard)`, and no top-level functions but the `kind…`
+    constants, plain `Int`s with stable names and values (real host
+    constants may come with RFC 676). Compiling is also the check: a
+    separate `check`, which gave only the error, made validate-then-use
+    compile twice, so it's gone. Its compiled query is a private
+    field, so its internal types stay out of the public API: Temper's
+    export rule applies only to public members. The constructor is
+    private and takes only public types (the text and the
+    extensions), since C# makes Temper's private constructors public,
+    as do Python, JavaScript, and C++ (`make`). `LocatedNode` is a
+    sealed interface over an internal class, so its links aren't API;
+    C++ still declares that class in its header (Temper's C++ headers
+    hold every type), and Java's interface isn't sealed, but neither
+    names it as API.

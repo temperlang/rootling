@@ -12,8 +12,9 @@ Filters are parsed and checked, never evaluated as code.
 all five functions, function extensions of a program's own, normalized
 paths, and JSON Pointer (RFC 6901) work, passing 749 of the
 suite's 753 cases on every backend. `match` and `search` take
-I-Regexps (RFC 9485), but not yet Unicode categories like `\p{Lu}`,
-which give false; the suite's 4 cases that need them are skipped. See
+I-Regexps (RFC 9485), but not yet Unicode categories like `\p{Lu}`: a
+query with one in its pattern doesn't compile, saying so, and the
+suite's 4 cases that need them are skipped. See
 [docs/plan.md](docs/plan.md).
 Rootling stays beta until Temper's translations reach 1.0, and the API
 may change.
@@ -65,14 +66,14 @@ class FirstFunction extends JsonPathFunction {
 }
 
 let extensions = new JsonPathExtensions([new FirstFunction()]) orelse panic();
-JsonPath.compileWith("$[?first(@.*) == 'x']", extensions);  // fine
-JsonPath.compileWith("$[?first(1) == 'x']", extensions);    // throws: first() needs nodes here
+JsonPath.compile("$[?first(@.*) == 'x']", extensions);  // fine
+JsonPath.compile("$[?first(1) == 'x']", extensions);    // throws: first() needs nodes here
 ```
 
-A value argument is a node as its document's navigator has it, read
-through `navigator` (`kind`, `stringOf`, and so on) without copying,
-or Nothing (`isNothing`); `value` copies it into a `std/json` tree, and
-`ValueArg.ofTree` makes one of a tree.
+A value argument is a node as its document's navigator has it, its
+`hostValue`, read through `navigator` (`kind`, `stringOf`, and so on)
+without copying, or Nothing (`isNothing`); `value` copies it into a
+`std/json` tree, and `ValueArg.ofTree` makes one of a tree.
 
 Every result node's path converts to a JSON Pointer, which parses,
 formats (also as a URI fragment), and resolves:
@@ -86,16 +87,25 @@ price.toFragment();                 // "#/store/book/1/price"
 
 Queries that aren't valid RFC 9535 fail when they compile, with a
 message and an offset, so running a compiled query never fails, and a
-query checked is already compiled.
+query checked is already compiled. That holds as long as function
+extensions and navigators don't throw: one that does throws out of
+`nodes`.
 
 Every language calls it the same way: `JsonPath.compile(query)`, as
 `JsonPath.Compile` in C# and `JsonPath::compile` in C++ and Rust, which
 throws a `JsonPathError` (`JsonPathException` in C# and Java) or, in
-C++ and Rust, gives it as the error of its result.
+C++ and Rust, gives it as the error of its result. Extensions are an
+optional second argument (`null` for none in C# and Rust). Error types
+and offsets are stable; message text isn't. Offsets count code points,
+so in C#, Java, and JavaScript, whose strings count UTF-16 units, they
+aren't string indices past an astral character such as an emoji.
 
 Queries walk documents through a `JsonNavigator`, of which `std/json`
-trees are one, so `nodesIn(document, navigator)` and `valuesIn` query
-a program's own JSON model in place. In C#, JavaScript, and Python,
+trees are one (`JsonTreeNavigator`), so `nodesIn(document, navigator)`
+and `valuesIn` query a program's own JSON model in place. A navigator
+reports each node's kind as one of the `kind…` constants, plain `Int`s
+whose names and values are stable, and reads numbers as 64-bit
+(`integerOf`, `floatOf`). In C#, JavaScript, and Python,
 `HostJsonNavigator` walks what `JsonDocument`, `JSON.parse`, or
 `json.loads` gives, with no `parseJson` first, which on big documents
 is most of a query's time. It's experimental; see [host

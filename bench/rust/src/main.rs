@@ -41,7 +41,7 @@ fn load(library: &str, text: &str) -> Result<Doc, String> {
 
 fn compile(library: &str, text: &str) -> Result<Query, String> {
     match library {
-        "rootling" => rootling::JsonPath::compile(text).map(Query::Rootling).map_err(|e| e.message().to_string()),
+        "rootling" => rootling::JsonPath::compile(text, None).map(Query::Rootling).map_err(|e| e.message().to_string()),
         "serde_json_path" => serde_json_path::JsonPath::parse(text).map(Query::SerdeJsonPath).map_err(|e| e.to_string()),
         "jsonpath-rust" => jsonpath_rust::parser::parse_json_path(text)
             .map(|query| Query::JsonpathRust(query, RefCell::new(jsonpath_rust::query::JsonPathEvalContext::with_regex_cache())))

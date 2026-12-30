@@ -95,8 +95,7 @@ end
 
 -- snippet: run
 -- Run each query on the document: every node with its normalized path,
--- only the values, or only the first node. A missing node is temper.null,
--- which is truthy, so null_to_nil makes it nil.
+-- only the values, or only the first node.
 for _, query in ipairs(queries) do
   print("# " .. query.text)
   if mode == "values" then
@@ -104,7 +103,7 @@ for _, query in ipairs(queries) do
       print(toJson(value))
     end
   elseif mode == "first" then
-    local node = temper.null_to_nil(query:first(document))
+    local node = query:nodes(document)[1]
     if node ~= nil then
       print(tostring(node.path) .. " = " .. toJson(node.value))
     end

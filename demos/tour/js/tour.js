@@ -92,8 +92,8 @@ for (const query of queries) {
       console.log(json(value));
     }
   } else if (mode === "first") {
-    const node = query.first(document);
-    if (node !== null) {
+    const [node] = query.nodes(document);
+    if (node !== undefined) {
       console.log(`${node.path} = ${json(node.value)}`);
     }
   } else {

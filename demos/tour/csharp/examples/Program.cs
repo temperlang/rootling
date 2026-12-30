@@ -5,7 +5,6 @@
 // each language and checks it prints demos/tour/examples.txt.
 
 using System;
-using System.Text;
 using Rootling;
 using TemperLang.Std.Json;
 
@@ -36,25 +35,12 @@ foreach (var query in new[]
 Console.WriteLine();
 
 // snippet: paths
-// Each node knows its normalized path, as text or as names and indexes,
-// here made into a JSON Pointer (RFC 6901).
+// Each node knows its normalized path, which converts to a JSON Pointer
+// (RFC 6901), escapes and all.
 var notes = JsonGlobal.ParseJson(@"{""it's"": {""a/b"": [10, 20]}, ""~ok"": true}");
 foreach (var node in JsonPath.Compile("$..*").Nodes(notes))
 {
-    var pointer = new StringBuilder();
-    foreach (var element in node.Path.Elements)
-    {
-        switch (element)
-        {
-            case NameElement name:
-                pointer.Append('/').Append(name.Name.Replace("~", "~0").Replace("/", "~1"));
-                break;
-            case IndexElement index:
-                pointer.Append('/').Append(index.Index);
-                break;
-        }
-    }
-    Console.WriteLine($"{node.Path} {pointer}");
+    Console.WriteLine($"{node.Path} {node.Path.ToPointer()}");
 }
 // end snippet
 Console.WriteLine();

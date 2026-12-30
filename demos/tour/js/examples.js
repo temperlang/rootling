@@ -4,7 +4,7 @@
 // same example in every other language; demos/run.py runs this program in
 // each language and checks it prints demos/tour/examples.txt.
 
-import { IndexElement, JsonPath, JsonPathError, NameElement } from "rootling";
+import { JsonPath, JsonPathError } from "rootling";
 import { JsonTextProducer, parseJson } from "@temperlang/std/json";
 
 // A std/json tree as JSON text.
@@ -45,19 +45,11 @@ for (const query of [
 console.log();
 
 // snippet: paths
-// Each node knows its normalized path, as text or as names and indexes,
-// here made into a JSON Pointer (RFC 6901).
+// Each node knows its normalized path, which converts to a JSON Pointer
+// (RFC 6901), escapes and all.
 const notes = parseJson(`{"it's": {"a/b": [10, 20]}, "~ok": true}`);
 for (const node of JsonPath.compile("$..*").nodes(notes)) {
-  let pointer = "";
-  for (const element of node.path.elements) {
-    if (element instanceof NameElement) {
-      pointer += "/" + element.name.replaceAll("~", "~0").replaceAll("/", "~1");
-    } else if (element instanceof IndexElement) {
-      pointer += `/${element.index}`;
-    }
-  }
-  console.log(`${node.path} ${pointer}`);
+  console.log(`${node.path} ${node.path.toPointer()}`);
 }
 // end snippet
 console.log();

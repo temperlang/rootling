@@ -87,15 +87,15 @@ trees a program built) makes them unordered.
 
     let compareNumbers(na: JsonNavigator, ka: Int, a: AnyValue, nb: JsonNavigator, kb: Int, b: AnyValue): Int {
       if (ka == kindInteger) {
-        let i = na.int64Of(a);
+        let i = na.integerOf(a);
         if (kb == kindInteger) {
-          let j = nb.int64Of(b);
+          let j = nb.integerOf(b);
           if (i < j) { -1 } else if (i == j) { 0 } else { 1 }
         } else {
           compareIntegerToDouble(i, doubleOf(nb, kb, b))
         }
       } else if (kb == kindInteger) {
-        let c = compareIntegerToDouble(nb.int64Of(b), doubleOf(na, ka, a));
+        let c = compareIntegerToDouble(nb.integerOf(b), doubleOf(na, ka, a));
         if (c == unordered) { c } else { -c }
       } else {
         compareDoubles(doubleOf(na, ka, a), doubleOf(nb, kb, b))
@@ -104,7 +104,7 @@ trees a program built) makes them unordered.
 
     let doubleOf(navigator: JsonNavigator, kind: Int, n: AnyValue): Float64 {
       if (kind == kindFloat) {
-        navigator.float64Of(n)
+        navigator.floatOf(n)
       } else {
         let text = navigator.numberTextOf(n);
         text.toFloat64() orelse if (!text.isEmpty && text[String.begin] == char'-') { -Infinity } else { Infinity }

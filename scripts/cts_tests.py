@@ -31,7 +31,7 @@ CHUNK = 100  # Cases per function of test data.
 def needs_categories(case: dict) -> bool:
     """Valid queries whose I-Regexp uses a Unicode category, `\\p{..}` or
     `\\P{..}`, which the regex parser's I-Regexp dialect rejects until
-    std/regex has Unicode categories, so they give false."""
+    std/regex has Unicode categories, so they don't compile yet."""
     selector = case["selector"]
     return not case.get("invalid_selector") and re.search(r"\\[pP]\{", selector) is not None
 

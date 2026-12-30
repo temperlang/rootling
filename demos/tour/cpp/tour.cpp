@@ -109,8 +109,9 @@ int main(int argc, char ** argv) {
         std::cout << json(value) << "\n";
       }
     } else if (mode == "first") {
-      auto node = query->first(document);
-      if (node) {
+      auto nodes = query->nodes(document);
+      if (!nodes->empty()) {
+        auto const & node = nodes->front();
         std::cout << node->get_path()->toString().str() << " = " << json(node->get_value()) << "\n";
       }
     } else {

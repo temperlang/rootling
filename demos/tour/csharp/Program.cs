@@ -107,10 +107,10 @@ foreach (var query in queries)
     }
     else if (mode == "first")
     {
-        var node = query.First(document);
-        if (node != null)
+        var nodes = query.Nodes(document);
+        if (nodes.Count > 0)
         {
-            Console.WriteLine($"{node.Path} = {Json(node.Value)}");
+            Console.WriteLine($"{nodes[0].Path} = {Json(nodes[0].Value)}");
         }
     }
     else

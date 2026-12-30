@@ -6,7 +6,6 @@
 
 local rootling = require("rootling")
 local JsonPath, JsonPathError = rootling.JsonPath, rootling.JsonPathError
-local NameElement, IndexElement = rootling.NameElement, rootling.IndexElement
 local json = require("std/json")
 local JsonTextProducer, parseJson = json.JsonTextProducer, json.parseJson
 local temper = require("temper-core")
@@ -51,19 +50,11 @@ end
 print()
 
 -- snippet: paths
--- Each node knows its normalized path, as text or as names and indexes,
--- here made into a JSON Pointer (RFC 6901).
+-- Each node knows its normalized path, which converts to a JSON Pointer
+-- (RFC 6901), escapes and all.
 local notes = parseJson([[{"it's": {"a/b": [10, 20]}, "~ok": true}]])
 for _, node in ipairs(JsonPath.compile("$..*"):nodes(notes)) do
-  local pointer = ""
-  for _, element in ipairs(node.path.elements) do
-    if temper.instance_of(element, NameElement) then
-      pointer = pointer .. "/" .. element.name:gsub("~", "~0"):gsub("/", "~1")
-    elseif temper.instance_of(element, IndexElement) then
-      pointer = pointer .. "/" .. element.index
-    end
-  end
-  print(tostring(node.path) .. " " .. pointer)
+  print(tostring(node.path) .. " " .. tostring(node.path:toPointer()))
 end
 -- end snippet
 print()

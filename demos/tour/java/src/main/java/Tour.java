@@ -103,8 +103,9 @@ public class Tour {
                     System.out.println(json(value));
                 }
             } else if (mode.equals("first")) {
-                LocatedNode node = query.first(document);
-                if (node != null) {
+                List<LocatedNode> nodes = query.nodes(document);
+                if (!nodes.isEmpty()) {
+                    LocatedNode node = nodes.get(0);
                     System.out.println(node.getPath() + " = " + json(node.getValue()));
                 }
             } else {
