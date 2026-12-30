@@ -228,7 +228,7 @@ node, uncopied, and comparisons read it with that navigator.
 Breaking for extensions that build values (`new ValueArg(tree)`
 becomes `ValueArg.ofTree(tree)`); reading `.value` works as before.
 
-**JavaScript.** `HostJsonNavigator` is connected for JavaScript too
+**JavaScript.** `JsonValueNavigator` is connected for JavaScript too
 (`src/_connected.js`), over what `JSON.parse` gives. It differs from
 trees in its numbers and member order:
 
@@ -260,10 +260,10 @@ JavaScript, plus one each on a build whose `length` tested the kind
 first (Python's `length` 1.5 times; arrays are now tested first).
 Single queries vary by a few tenths between rounds.
 
-**Host values over trees,** the host navigator's time over the tree's:
+**Host values over trees,** the value navigator's time over the tree's:
 JavaScript 0.46 to 0.47, Python 0.74 to 0.77 (geometric means), with
 `length()` now 0.5 to 0.9 instead of round two's 2.5 to 3.2. The compliance suite passes
-749 of 753 through the tree and both host navigators, the same 4
+749 of 753 through the tree and both value navigators, the same 4
 failing.
 
 **JavaScript end to end,** loading the large document (2.6 MB) and one
@@ -281,8 +281,8 @@ query, median milliseconds of 11 (Node 24):
 
 ## Round four (2026-12-29)
 
-**C#.** `HostJsonNavigator` is connected for C# too
-(`src/HostJsonNavigator.cs`), over System.Text.Json's `JsonElement`,
+**C#.** `JsonValueNavigator` is connected for C# too
+(`src/JsonValueNavigator.cs`), over System.Text.Json's `JsonElement`,
 boxed, as `JsonDocument` gives it: `nodesIn(document.RootElement,
 navigator)`. Not `JsonNode`, the mutable model: on .NET 6 its
 `JsonObject` throws on a repeated name, its values wrap `JsonElement`s
@@ -308,14 +308,14 @@ differs from trees less than other hosts:
   `JsonDocument` has no table of them, so `[-1]` on the large
   document's 2,000 customers takes 13 µs where a tree takes 1.4.
 
-Tests beside the navigator now run each host navigator on its host's
-own values, through a kept connected `hostJsonOf` (`parseJson`
+Tests beside the navigator now run each value navigator on its host's
+own values, through a kept connected `jsonValueOf` (`parseJson`
 elsewhere), against the tree: repeated names, every kind, and, on
 hosts that keep integers exactly, numbers past 2^53 and 64 bits.
 
 **Query speed** (19 queries, medium and large documents, geometric
 mean per round, two rounds, .NET 6.0.10): trees took 1.01 and 1.02 of
-round three's time, as the engine didn't change. The host navigator
+round three's time, as the engine didn't change. The value navigator
 took 1.01 to 1.02 of the tree's on the large document and 1.14 to 1.24
 on the medium one: each node is boxed, a number parsed again when
 read, a string copied, while the large tree costs more in memory

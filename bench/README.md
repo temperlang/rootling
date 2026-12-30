@@ -9,11 +9,11 @@ the queries it answered correctly. Results, and what they mean, are in
 | Language | Rootling against | Project |
 |---|---|---|
 | C++ | (none usual; Rootling alone) | `cpp/`, CMake |
-| C# | JsonPath.Net; also rootling-host, Rootling over `JsonDocument` values | `csharp/`, `packages.lock.json` |
+| C# | JsonPath.Net; also rootling-values, Rootling over `JsonDocument` values | `csharp/`, `packages.lock.json` |
 | Java | Jayway JsonPath | `java/`, Gradle, `gradle.lockfile` |
-| JavaScript | jsonpath-plus; also rootling-host, Rootling over `JSON.parse` values | `js/`, `package-lock.json` |
+| JavaScript | jsonpath-plus; also rootling-values, Rootling over `JSON.parse` values | `js/`, `package-lock.json` |
 | Lua | (none usual; Rootling alone) | `lua/` |
-| Python | python-jsonpath, jsonpath-ng; also rootling-host, Rootling over `json.loads` values | `py/`, the repo's top-level `pyproject.toml` and `uv.lock` |
+| Python | python-jsonpath, jsonpath-ng; also rootling-values, Rootling over `json.loads` values | `py/`, the repo's top-level `pyproject.toml` and `uv.lock` |
 | Rust | serde_json_path, jsonpath-rust | `rust/`, `Cargo.lock` |
 
 ## Running

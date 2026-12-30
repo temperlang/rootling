@@ -17,7 +17,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using TemperLang.Std.Json;
-using HostJsonNavigator = Rootling.HostJsonNavigator;
+using JsonValueNavigator = Rootling.JsonValueNavigator;
 using NetPath = Json.Path.JsonPath;
 using RootlingPath = Rootling.JsonPath;
 
@@ -106,7 +106,7 @@ foreach (var job in jobs.Skip(1))
 static Library Make(string name) => name switch
 {
     "rootling" => new RootlingLibrary(),
-    "rootling-host" => new RootlingHostLibrary(),
+    "rootling-values" => new RootlingValuesLibrary(),
     "JsonPath.Net" => new NetLibrary(),
     _ => throw new ArgumentException(name),
 };
@@ -191,9 +191,9 @@ sealed class RootlingLibrary : Library
 /// through the connected navigator. Documents are left undisposed, as
 /// they're kept for the run.
 /// </summary>
-sealed class RootlingHostLibrary : Library
+sealed class RootlingValuesLibrary : Library
 {
-    static readonly HostJsonNavigator Navigator = new();
+    static readonly JsonValueNavigator Navigator = new();
     public override object? Load(string text) => JsonDocument.Parse(text).RootElement;
     public override object Compile(string text) => RootlingPath.Compile(text);
     public override IReadOnlyList<object?> Run(object query, object? doc) =>

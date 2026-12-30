@@ -144,7 +144,7 @@ C++, and 3.2 s in Lua. Loading isn't in the comparisons above, but in
 Python a program that loads a document to run one query spends most of
 its time loading. Faster `std/json` parsing would close this, as
 does, in C#, JavaScript, and Python, querying the host's own values through
-`HostJsonNavigator` ([host values](host-values.md)).
+`JsonValueNavigator` ([host values](host-values.md)).
 
 ### Memory
 

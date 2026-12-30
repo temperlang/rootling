@@ -64,7 +64,7 @@ LANGUAGES = {
         ],
         "run": ["dotnet", "bin/Release/net6.0/Bench.dll"],
         "after": [["dotnet", "build-server", "shutdown"]],
-        "libraries": ["rootling", "rootling-host", "JsonPath.Net"],
+        "libraries": ["rootling", "rootling-values", "JsonPath.Net"],
         "warmup_ms": 1000,
     },
     "java": {
@@ -81,7 +81,7 @@ LANGUAGES = {
         # The generated packages find each other in node_modules, where
         # `npm ci` links them.
         "run": ["node", "--preserve-symlinks", "--expose-gc", "bench.js"],
-        "libraries": ["rootling", "rootling-host", "jsonpath-plus"],
+        "libraries": ["rootling", "rootling-values", "jsonpath-plus"],
         # No compiled query to time: it caches each path by its text.
         "no_compile": ["jsonpath-plus"],
         "warmup_ms": 1000,
@@ -96,7 +96,7 @@ LANGUAGES = {
         "dir": ".",
         "build": [["uv", "sync", "-q", "--group", "bench"]],
         "run": [".venv/bin/python", "bench/py/bench.py"],
-        "libraries": ["rootling", "rootling-host", "python-jsonpath", "jsonpath-ng"],
+        "libraries": ["rootling", "rootling-values", "python-jsonpath", "jsonpath-ng"],
     },
     "rust": {
         "dir": "bench/rust",

@@ -8,12 +8,12 @@ using ChildVisitor = System.Action<string?, int, object>;
 namespace Rootling;
 
 /// <summary>
-/// Rootling's HostJsonNavigator for C#: walks System.Text.Json's
+/// Rootling's JsonValueNavigator for C#: walks System.Text.Json's
 /// <see cref="JsonElement"/>s, as <see cref="JsonDocument"/> gives them,
 /// boxed. The document must stay undisposed while a query runs and while
 /// its results are read.
 /// </summary>
-public class HostJsonNavigator : IJsonNavigator
+public class JsonValueNavigator : IJsonNavigator
 {
     public int Kind(object node)
     {

@@ -27,15 +27,15 @@ function isObject(node) {
  * @param {string} text
  * @returns {unknown}
  */
-export const hostJsonOf = (text) => JSON.parse(text);
+export const jsonValueOf = (text) => JSON.parse(text);
 
 /**
- * Rootling's HostJsonNavigator for JavaScript: walks values as
+ * Rootling's JsonValueNavigator for JavaScript: walks values as
  * `JSON.parse` gives them (plain objects, arrays, strings, numbers,
  * booleans, and null). Not a JsonNavigator subclass: connected code
  * loads before it.
  */
-export class HostJsonNavigator {
+export class JsonValueNavigator {
   /**
    * @param {unknown} node
    * @returns {number}

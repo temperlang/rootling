@@ -9,7 +9,7 @@
 
 import { readFileSync } from "node:fs";
 import { JSONPath } from "jsonpath-plus";
-import { HostJsonNavigator, JsonPath } from "rootling";
+import { JsonValueNavigator, JsonPath } from "rootling";
 import { JsonTextProducer, parseJson } from "@temperlang/std/json";
 
 function rootlingJson(value) {
@@ -21,7 +21,7 @@ function rootlingJson(value) {
 // Each library: load (JSON text to its document), compile (query text to
 // a compiled query), run (compiled query and document to an array of
 // values), and dump (values to JSON text).
-const hostNavigator = new HostJsonNavigator();
+const valueNavigator = new JsonValueNavigator();
 
 const libraries = {
   rootling: {
@@ -32,10 +32,10 @@ const libraries = {
   },
   // JavaScript's own values, as JSON.parse gives them, through the
   // connected navigator.
-  "rootling-host": {
+  "rootling-values": {
     load: JSON.parse,
     compile: (text) => JsonPath.compile(text),
-    run: (query, doc) => query.valuesIn(doc, hostNavigator),
+    run: (query, doc) => query.valuesIn(doc, valueNavigator),
     dump: JSON.stringify,
   },
   // jsonpath-plus has no compiled query: it parses a path on its first

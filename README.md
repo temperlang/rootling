@@ -106,7 +106,7 @@ and `valuesIn` query a program's own JSON model in place. A navigator
 reports each node's kind as one of the `kind…` constants, plain `Int`s
 whose names and values are stable, and reads numbers as 64-bit
 (`integerOf`, `floatOf`). In C#, JavaScript, and Python,
-`HostJsonNavigator` walks what `JsonDocument`, `JSON.parse`, or
+`JsonValueNavigator` walks what `JsonDocument`, `JSON.parse`, or
 `json.loads` gives, with no `parseJson` first, which on big documents
 is most of a query's time. It's experimental; see [host
 values](docs/host-values.md) for how host values differ from trees
