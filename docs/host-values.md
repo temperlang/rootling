@@ -1,14 +1,16 @@
 # Querying host values (design note)
 
 Open question 5 in the [plan](plan.md). Prototyped on 2026-12-29 in
-four rounds. The first ran trees through the navigator over the 1.5x
-budget on JavaScript; the second, with cheaper steps, came within it
+four rounds, and a fifth on 2026-12-31. The first ran trees through
+the navigator over the 1.5x budget on JavaScript; the second, with
+cheaper steps, came within it
 on every backend measured and is merged: queries walk documents
 through a `JsonNavigator` (`src/navigator.temper.md`), and Python's
 own values through an experimental connected one. The third has
 functions read their arguments through the navigator too, and adds a
 connected navigator for JavaScript's own values; the fourth, one for
-C#'s `System.Text.Json` `JsonElement`s.
+C#'s `System.Text.Json` `JsonElement`s. The fifth adds Lua's tables,
+and has every navigator panic, saying why, on what it can't read.
 
 ## The problem
 
@@ -99,17 +101,19 @@ serde_json, or nlohmann would land on every user.
 - **NaN and infinities:** Python's `json` accepts them by default; they
   compare as Rootling compares doubles (open question 7).
 - **Lua:** an empty table is an object or an array only by the library's
-  metatable or sentinel, so the adapter is per Lua JSON library.
+  metatable or sentinel, and tables keep no order
+  ([round five](#round-five-2026-12-31)).
 - **Mutation:** the host value must not change while a query runs.
 
 ## Recommendation
 
 Done: the engine is generic over a navigator, as round two kept trees
-within the budget, and C#, JavaScript, and Python have connected
-navigators over their in-box JSON values (rounds three and four), with
-the tree as the fallback. Next, perhaps host-written adapters as
-optional files for third-party models (Jackson, serde_json, nlohmann,
-Lua libraries). The tree API stays as it was. Python's navigator stays
+within the budget, and C#, JavaScript, Lua, and Python have connected
+navigators over their usual JSON values (rounds three to five). C++,
+Java, and Rust have no JSON model in the box, and Rootling takes no
+dependencies for one, so there `JsonValueNavigator` panics, saying it
+isn't supported yet, until Temper libraries can declare optional host
+dependencies (then Jackson, nlohmann/json, and serde_json). The tree API stays as it was. Python's navigator stays
 experimental until it has users; faster `std/json` parsing still
 helps every library.
 
@@ -336,3 +340,62 @@ median milliseconds of 11:
 `parseJson` alone took 89 ms, and `JsonDocument.Parse` 15 to 21. The
 compliance suite passes 749 of 753 through the tree and all three host
 navigators, the same 4 failing.
+
+## Round five (2026-12-31)
+
+**Lua.** `JsonValueNavigator` is connected for Lua too
+(`src/_connected.lua`), over plain tables as lua-cjson and dkjson give
+them, needing neither:
+
+- Null is `cjson.null`, dkjson's `json.null` (each looked up in
+  `package.loaded`, so Rootling loads neither), Temper's `temper.null`,
+  or a document of `nil`.
+- A table is an array if its metatable marks it (dkjson's
+  `__jsontype`, which any program may set, or cjson's `array_mt`, as
+  `decode_array_with_array_mt(true)` gives), or `cjson.empty_array`,
+  or if it has an element 1; otherwise an object. So an unmarked empty
+  table is `{}`, as cjson writes it; mark empty arrays to keep them.
+  Arrays mustn't have holes, so null elements need a null sentinel.
+- Objects' members come sorted by name, in byte order, as tables keep
+  no order (Lua 5.4 even varies it from run to run), so results are
+  the same on each run, though not in the document's order.
+- Numbers: Lua's integers are integers, and floats doubles; on Lua 5.1
+  and LuaJIT, whose numbers are all doubles, whole ones up to
+  2^53 - 1 are integers, as in JavaScript.
+
+Lua has no JSON parser of its own, so tests and the benchmark's
+`rootling-values` build tables from `parseJson`'s trees, with empty
+arrays marked. The compliance suite passes 749 of 753 through them on
+Lua 5.4, the same 4 failing; all 19 benchmark queries give Rootling's
+values, in another order for the two descendant queries.
+
+**Query speed,** the value navigator's time over the tree's, Lua
+5.4.6, one quick round (small and medium documents, 19 queries
+each): 0.77 geometric mean on both, from 0.54 (descendants, medium) to
+1.5 (`length()`, medium, where each array is classified twice).
+
+**Not supported yet: C++, Java, and Rust.** Their JSON libraries
+(nlohmann/json, Jackson, serde_json) would be dependencies on every
+user, as Temper libraries can't declare optional or test-only host
+dependencies yet. There, making a `JsonValueNavigator` panics: "JsonValueNavigator
+isn't supported yet in Java: query std/json trees, with nodes or
+JsonTreeNavigator" (C++, Rust likewise), through connected code
+naming the language.
+
+**Wrong input fails loudly.** A query asks its navigator for the
+document's kind first, and `kind` panics, saying why, on what the
+navigator can't read: the tree navigator on anything but a `std/json`
+tree, and each value navigator on anything but its host's JSON values,
+a tree included, where before C#'s and Python's called it null, and
+JavaScript's walked a class's object as a plain one. Walks still pass
+over nodes they can't read without asking their kind; anything that
+reads one panics. The panics are Temper's own, with messages, through a
+connected `panicWith`: C#'s `Panic`, Java's `AssertionError`,
+JavaScript's `Error`, Python's `BaseException`, a Lua error, a C++
+`temper::core::panic`, and a Rust `panic!`.
+
+**Tours.** The C#, JavaScript, and Python tours now read documents with
+`JsonDocument`, `JSON.parse`, and `json.loads`, query them through the
+value navigator, and print results with the host's own JSON writer, so
+every tour still prints the same. A document that isn't JSON now says
+only `not JSON`, as each parser describes it in its own words.

@@ -90,7 +90,7 @@ jpath: length() needs a value here, so a singular query
 
 $ echo '{"store": [1, 2' | jpath '$.store'
 (standard error)
-jpath: not JSON: Expected ']', but got end-of-file
+jpath: not JSON
 (exit status 1)
 
 $ jpath -f nope.json '$'

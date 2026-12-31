@@ -306,7 +306,7 @@ def as_tour(found):
         stderr = "".join(f"jpath: {e['message']}\n  {e['query']}\n  {' ' * e['offset']}^\n" for e in found["errors"])
         return f"(standard error)\n{stderr}(exit status 2)\n"
     if "problem" in found:
-        return f"(standard error)\njpath: not JSON: {found['problem']}\n(exit status 1)\n"
+        return "(standard error)\njpath: not JSON\n(exit status 1)\n"
     stdout = "".join(f"# {r['query']}\n" + "".join(f"{n['path']} = {n['json']}\n" for n in r["nodes"]) for r in found["results"])
     return f"{stdout}(exit status 0)\n"
 

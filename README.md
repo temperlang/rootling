@@ -105,15 +105,20 @@ trees are one (`JsonTreeNavigator`), so `nodesIn(document, navigator)`
 and `valuesIn` query a program's own JSON model in place. A navigator
 reports each node's kind as one of the `kind…` constants, plain `Int`s
 whose names and values are stable, and reads numbers as 64-bit
-(`integerOf`, `floatOf`). In C#, JavaScript, and Python,
-`JsonValueNavigator` walks what `JsonDocument`, `JSON.parse`, or
-`json.loads` gives, with no `parseJson` first, which on big documents
-is most of a query's time. It's experimental; see [host
-values](docs/host-values.md) for how host values differ from trees
-(JavaScript's numbers are all doubles, for one).
+(`integerOf`, `floatOf`). In C#, JavaScript, Lua, and Python,
+`JsonValueNavigator` walks what `JsonDocument`, `JSON.parse`,
+lua-cjson or dkjson, or `json.loads` gives, with no `parseJson` first,
+which on big documents is most of a query's time. It's experimental;
+see [host values](docs/host-values.md) for how host values differ from
+trees (JavaScript's numbers are all doubles, for one). It isn't
+supported yet in C++, Java, and Rust, whose JSON libraries aren't in
+the box: making one panics, saying so, so query trees there, with
+`nodes` or `JsonTreeNavigator`. A navigator given what it can't read,
+such as a tree for the value navigator, panics, saying why.
 
 A [tour](demos/README.md), `jpath`, a small `jq`-like command, uses
-Rootling from each language, with identical output.
+Rootling from each language, with identical output: in C#,
+JavaScript, and Python on the language's own parsed JSON.
 
 ## Development
 

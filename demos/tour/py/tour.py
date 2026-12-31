@@ -6,11 +6,11 @@ all print the same text for the same arguments. See demos/README.md for
 how to run them.
 """
 
+import json
 import sys
 from typing import NoReturn
 
-from rootling import JsonPath, JsonPathError
-from temper_std.json import JsonSyntaxError, JsonSyntaxTree, JsonTextProducer, parse_json
+from rootling import JsonPath, JsonPathError, JsonValueNavigator
 
 USAGE = "usage: jpath [--values | --first] [-f FILE] QUERY...\n"
 
@@ -21,11 +21,9 @@ def fail(message: str, status: int) -> NoReturn:
     sys.exit(status)
 
 
-def json(value: JsonSyntaxTree) -> str:
-    """A std/json tree as JSON text."""
-    out = JsonTextProducer()
-    value.produce(out)
-    return out.to_json_string()
+def compact(value: object) -> str:
+    """A JSON value as compact JSON text."""
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
 
 def main() -> None:
@@ -76,25 +74,27 @@ def main() -> None:
     except OSError:
         fail(f"can't read {file}", 1)
     try:
-        document = parse_json(source)
-    except JsonSyntaxError as error:
-        fail(f"not JSON: {error.problem}", 1)
+        document = json.loads(source)
+    except ValueError:
+        fail("not JSON", 1)
 
     # snippet: run
-    # Run each query on the document: every node with its normalized path,
-    # only the values, or only the first node.
+    # Run each query on the document, as json.loads gives it, which
+    # JsonValueNavigator reads in place: every node with its normalized
+    # path, only the values, or only the first node.
+    navigator = JsonValueNavigator()
     for query in queries:
         print(f"# {query.text}")
         if mode == "values":
-            for value in query.values(document):
-                print(json(value))
+            for value in query.values_in(document, navigator):
+                print(compact(value))
         elif mode == "first":
-            nodes = query.nodes(document)
+            nodes = query.nodes_in(document, navigator)
             if nodes:
-                print(f"{nodes[0].path} = {json(nodes[0].value)}")
+                print(f"{nodes[0].path} = {compact(nodes[0].host_value)}")
         else:
-            for node in query.nodes(document):
-                print(f"{node.path} = {json(node.value)}")
+            for node in query.nodes_in(document, navigator):
+                print(f"{node.path} = {compact(node.host_value)}")
     # end snippet
 
 

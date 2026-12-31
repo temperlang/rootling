@@ -2,6 +2,7 @@ using System;
 using System.Buffers;
 using System.Collections.Generic;
 using System.Text.Json;
+using TemperLang.Core;
 using TemperLang.Std.Json;
 using ChildVisitor = System.Action<string?, int, object>;
 
@@ -19,7 +20,7 @@ public class JsonValueNavigator : IJsonNavigator
     {
         if (node is not JsonElement element)
         {
-            return RootlingGlobal.KindNull;
+            throw NotJson(node is IJsonSyntaxTree ? "a std/json tree? use JsonTreeNavigator" : node?.GetType().Name ?? "null");
         }
         switch (element.ValueKind)
         {
@@ -35,9 +36,17 @@ public class JsonValueNavigator : IJsonNavigator
                 return RootlingGlobal.KindObject;
             case JsonValueKind.Array:
                 return RootlingGlobal.KindArray;
-            default:
+            case JsonValueKind.Null:
                 return RootlingGlobal.KindNull;
+            default:
+                throw NotJson("an undefined JsonElement");
         }
+    }
+
+    /// <summary>A panic for a node that isn't a <see cref="JsonElement"/>.</summary>
+    static Panic NotJson(string what)
+    {
+        return new Panic($"JsonValueNavigator: not a JsonElement, as JsonDocument gives ({what})");
     }
 
     /// <summary>

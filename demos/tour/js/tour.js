@@ -7,8 +7,7 @@
 
 import { readFileSync } from "node:fs";
 import process from "node:process";
-import { JsonPath, JsonPathError } from "rootling";
-import { JsonSyntaxError, JsonTextProducer, parseJson } from "@temperlang/std/json";
+import { JsonPath, JsonPathError, JsonValueNavigator } from "rootling";
 
 const usage = "usage: jpath [--values | --first] [-f FILE] QUERY...\n";
 
@@ -16,13 +15,6 @@ const usage = "usage: jpath [--values | --first] [-f FILE] QUERY...\n";
 function fail(message, status) {
   process.stderr.write(`jpath: ${message}\n`);
   process.exit(status);
-}
-
-// A std/json tree as JSON text.
-function json(value) {
-  const out = new JsonTextProducer();
-  value.produce(out);
-  return out.toJsonString();
 }
 
 // Options first or anywhere: a query always starts with `$`.
@@ -76,29 +68,31 @@ try {
 }
 let document;
 try {
-  document = parseJson(source);
+  document = JSON.parse(source);
 } catch (error) {
-  if (!(error instanceof JsonSyntaxError)) throw error;
-  fail(`not JSON: ${error.problem}`, 1);
+  if (!(error instanceof SyntaxError)) throw error;
+  fail("not JSON", 1);
 }
 
 // snippet: run
-// Run each query on the document: every node with its normalized path,
-// only the values, or only the first node.
+// Run each query on the document, as JSON.parse gives it, which
+// JsonValueNavigator reads in place: every node with its normalized
+// path, only the values, or only the first node.
+const navigator = new JsonValueNavigator();
 for (const query of queries) {
   console.log(`# ${query.text}`);
   if (mode === "values") {
-    for (const value of query.values(document)) {
-      console.log(json(value));
+    for (const value of query.valuesIn(document, navigator)) {
+      console.log(JSON.stringify(value));
     }
   } else if (mode === "first") {
-    const [node] = query.nodes(document);
+    const [node] = query.nodesIn(document, navigator);
     if (node !== undefined) {
-      console.log(`${node.path} = ${json(node.value)}`);
+      console.log(`${node.path} = ${JSON.stringify(node.hostValue)}`);
     }
   } else {
-    for (const node of query.nodes(document)) {
-      console.log(`${node.path} = ${json(node.value)}`);
+    for (const node of query.nodesIn(document, navigator)) {
+      console.log(`${node.path} = ${JSON.stringify(node.hostValue)}`);
     }
   }
 }

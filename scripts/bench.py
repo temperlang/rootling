@@ -90,7 +90,7 @@ LANGUAGES = {
         "dir": "bench/lua",
         "build": [],
         "run": [os.environ.get("LUA", "lua"), "bench.lua"],
-        "libraries": ["rootling"],
+        "libraries": ["rootling", "rootling-values"],
     },
     "py": {
         "dir": ".",

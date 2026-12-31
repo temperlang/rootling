@@ -31,9 +31,13 @@ First build the libraries from the repo's top, with
 
 Each tour uses the generated libraries in `temper.out/` by relative
 path: Rootling and the regex parser it depends on, beside Temper's
-runtime and std. Each reads documents as `std/json` trees, with
-`std/json`'s `parseJson`, since that's what Rootling queries. Build and
-run one from its directory:
+runtime and std. The C#, JavaScript, and Python tours read documents
+with the language's own parser (`JsonDocument`, `JSON.parse`,
+`json.loads`) and query those values in place, through
+`JsonValueNavigator`, printing them with its own JSON writer. The
+others read `std/json` trees, with `parseJson`: Lua has no JSON parser
+of its own, and C++, Java, and Rust have no value navigator yet. Build
+and run one from its directory:
 
 | Language | In `tour/…` | Commands |
 |---|---|---|

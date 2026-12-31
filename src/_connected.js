@@ -1,12 +1,13 @@
 // @ts-check
 
+import { panic } from "@temperlang/core";
+import { JsonSyntaxTree } from "@temperlang/std/json";
 import {
   kindArray, kindFalse, kindFloat, kindInteger, kindNull, kindNumberText, kindObject, kindString, kindTrue, treeOf,
 } from "./rootling.internal.js";
 
 /**
  * @typedef {import("./rootling.internal.js").ChildVisitor} ChildVisitor
- * @typedef {import("@temperlang/std/json").JsonSyntaxTree} JsonSyntaxTree
  */
 
 const hasOwn = Object.prototype.hasOwnProperty;
@@ -20,6 +21,25 @@ const int64Max = 2n ** 63n - 1n;
  */
 function isObject(node) {
   return typeof node === "object" && node !== null && !Array.isArray(node);
+}
+
+/**
+ * A Temper panic, saying why.
+ * @param {string} message
+ */
+export const panicWith = (message) => {
+  panic(message);
+};
+
+/**
+ * A panic for a node that isn't a JSON value as JSON.parse gives it.
+ * @param {unknown} node
+ * @returns {never}
+ */
+function notJson(node) {
+  const what = node instanceof JsonSyntaxTree ? "a std/json tree? use JsonTreeNavigator"
+    : node === null || typeof node !== "object" ? typeof node : node.constructor?.name ?? "an object";
+  return panic(`JsonValueNavigator: not a JSON value as JSON.parse gives (${what})`);
 }
 
 /**
@@ -50,12 +70,17 @@ export class JsonValueNavigator {
         return Number.isSafeInteger(node) ? kindInteger : kindFloat;
       case "boolean":
         return node ? kindTrue : kindFalse;
-      case "object":
-        return node === null ? kindNull : Array.isArray(node) ? kindArray : kindObject;
+      case "object": {
+        if (node === null) return kindNull;
+        if (Array.isArray(node)) return kindArray;
+        // Plain objects only, not a class's, such as a std/json tree.
+        const proto = Object.getPrototypeOf(node);
+        return proto === Object.prototype || proto === null ? kindObject : notJson(node);
+      }
       case "bigint":
         return node >= int64Min && node <= int64Max ? kindInteger : kindNumberText;
       default:
-        return kindNull;
+        return notJson(node);
     }
   }
 

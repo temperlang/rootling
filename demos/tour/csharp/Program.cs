@@ -9,8 +9,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
 using Rootling;
-using TemperLang.Std.Json;
 
 const string usage = "usage: jpath [--values | --first] [-f FILE] QUERY...\n";
 
@@ -81,53 +82,59 @@ catch (IOException)
     Console.Error.Write($"jpath: can't read {file}\n");
     return 1;
 }
-IJsonSyntaxTree document;
+JsonDocument document;
 try
 {
-    document = JsonGlobal.ParseJson(source);
+    document = JsonDocument.Parse(source);
 }
-catch (JsonSyntaxException error)
+catch (JsonException)
 {
-    Console.Error.Write($"jpath: not JSON: {error.Problem}\n");
+    Console.Error.Write("jpath: not JSON\n");
     return 1;
 }
 
 // snippet: run
-// Run each query on the document: every node with its normalized path,
-// only the values, or only the first node.
+// Run each query on the document, as JsonDocument gives it, whose
+// elements JsonValueNavigator reads in place: every node with its
+// normalized path, only the values, or only the first node. Results are
+// the document's own elements, so read them before disposing it.
+var navigator = new JsonValueNavigator();
 foreach (var query in queries)
 {
     Console.WriteLine($"# {query.Text}");
     if (mode == "values")
     {
-        foreach (var value in query.Values(document))
+        foreach (var value in query.ValuesIn(document.RootElement, navigator))
         {
             Console.WriteLine(Json(value));
         }
     }
     else if (mode == "first")
     {
-        var nodes = query.Nodes(document);
+        var nodes = query.NodesIn(document.RootElement, navigator);
         if (nodes.Count > 0)
         {
-            Console.WriteLine($"{nodes[0].Path} = {Json(nodes[0].Value)}");
+            Console.WriteLine($"{nodes[0].Path} = {Json(nodes[0].HostValue)}");
         }
     }
     else
     {
-        foreach (var node in query.Nodes(document))
+        foreach (var node in query.NodesIn(document.RootElement, navigator))
         {
-            Console.WriteLine($"{node.Path} = {Json(node.Value)}");
+            Console.WriteLine($"{node.Path} = {Json(node.HostValue)}");
         }
     }
 }
 return 0;
 // end snippet
 
-// A std/json tree as JSON text.
-static string Json(IJsonSyntaxTree value)
+// A JsonElement as compact JSON text, with non-ASCII text as itself.
+static string Json(object value)
 {
-    var output = new JsonTextProducer();
-    value.Produce(output);
-    return output.ToJsonString();
+    return JsonSerializer.Serialize((JsonElement)value, Compact);
+}
+
+partial class Program
+{
+    static readonly JsonSerializerOptions Compact = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 }

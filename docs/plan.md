@@ -177,7 +177,8 @@ numbers against the RFC's text before anything public cites them.
    now walk a `JsonNavigator`, with trees within the 1.5x budget on
    every backend measured (1.0x to 1.35x), and C#, JavaScript, and
    Python over their own values, experimental, go from seconds or a
-   tenth of one to milliseconds. Open: navigators for other hosts.
+   tenth of one to milliseconds; Lua's tables too. Open: C++, Java,
+   and Rust, waiting on optional host dependencies in Temper.
 6. **Repeated member names:** the last (as now), all, or the first?
 7. **Number edge cases:** NaN and infinities in host-built trees, and
    numeric tokens too large for a double: compare exactly by decimal

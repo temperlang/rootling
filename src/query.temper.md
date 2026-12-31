@@ -77,6 +77,9 @@ public types, since C# makes Temper's private constructors public.
 
       /** The nodes the query selects from `document`, walked by `navigator`. */
       public nodesIn(document: AnyValue, navigator: JsonNavigator): List<LocatedNode> {
+        // A document the navigator can't read panics here, saying so,
+        // rather than selecting nothing.
+        navigator.kind(document);
         let root = Located.root(document, navigator);
         query.select(new Run(navigator, root), root)
       }
@@ -116,7 +119,7 @@ asked for. A root has no parent; other nodes are made from theirs, by
       private index: Int,
     ) extends LocatedNode {
       public static root(document: AnyValue, navigator: JsonNavigator): Located {
-        new Located(document, navigator, null, null, 0)
+        { hostValue: document, navigator, parent: null, name: null, index: 0 }
       }
 
       public get value(): JsonSyntaxTree { navigator.toTree(hostValue) }
@@ -148,14 +151,14 @@ with `name` null.
 
     @extension("child")
     let locatedChild(parent: LocatedNode, value: AnyValue, name: String?, index: Int): LocatedNode {
-      new Located(value, parent.navigator, parent, name, index)
+      { hostValue: value, navigator: parent.navigator, parent, name, index }
     }
 
     /** `parent`'s array element at `index`, which is in range. */
     @extension("element")
     let locatedElement(parent: LocatedNode, index: Int): LocatedNode {
       let navigator = parent.navigator;
-      new Located(navigator.element(parent.hostValue, index), navigator, parent, null, index)
+      { hostValue: navigator.element(parent.hostValue, index), navigator, parent, name: null, index }
     }
 
 ## Normalized paths

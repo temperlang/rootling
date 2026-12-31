@@ -90,7 +90,7 @@ public class Tour {
         try {
             document = JsonGlobal.parseJson(source);
         } catch (JsonSyntaxException error) {
-            fail("not JSON: " + error.getProblem(), 1);
+            fail("not JSON", 1);
         }
 
         // snippet: run

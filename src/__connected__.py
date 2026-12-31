@@ -1,4 +1,10 @@
 class _connected:
+    def panic_with(message: str, /) -> None:
+        """A Temper panic, saying why."""
+        from temper_core import panic
+
+        panic(message)
+
     def json_value_of(text: str, /) -> object:
         """JSON text as Python's own values, for tests."""
         import json
@@ -39,7 +45,10 @@ class _connected:
                 return 3 if -0x8000000000000000 <= node <= 0x7FFFFFFFFFFFFFFF else 5
             if isinstance(node, float):
                 return 4
-            return 8
+            from temper_core import panic
+
+            what = "a std/json tree? use JsonTreeNavigator" if isinstance(node, _JsonSyntaxTree) else type(node).__name__
+            panic(f"JsonValueNavigator: not a JSON value as json.loads gives ({what})")
 
         def member_or(self, node: object, name: str, missing: object, /) -> object:
             return node.get(name, missing) if isinstance(node, dict) else missing

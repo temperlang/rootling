@@ -90,7 +90,7 @@ if not ok then
   if not temper.instance_of(document, JsonSyntaxError) then
     error(document, 0)
   end
-  fail("not JSON: " .. document.problem, 1)
+  fail("not JSON", 1)
 end
 
 -- snippet: run

@@ -76,7 +76,8 @@ index.
 
 ## Trees
 
-`std/json`'s trees, as `parseJson` gives them.
+`std/json`'s trees, as `parseJson` gives them. Its `kind` panics,
+saying why, on anything else, as a query's document too.
 
     export class JsonTreeNavigator extends JsonNavigator {
       public kind(node: AnyValue): Int {
@@ -98,8 +99,11 @@ index.
           kindArray
         } else if (node is JsonInt64) {
           kindInteger
-        } else {
+        } else if (node is JsonNumericToken) {
           kindNumberText
+        } else {
+          panicWith("JsonTreeNavigator: not a std/json tree (a host's own JSON value? use JsonValueNavigator)");
+          kindNull
         }
       }
 
@@ -192,7 +196,7 @@ Any navigator's node as a tree, copied deeply.
 
 `JsonValueNavigator` walks the host language's own JSON values, where
 it has a usual model for them. **Experimental**, and for C#,
-JavaScript, and Python only so far:
+JavaScript, Lua, and Python only so far:
 
 - C#: System.Text.Json's `JsonElement`s, as `JsonDocument` gives them
   (`nodesIn(document.RootElement, navigator)`), with numbers of the
@@ -203,15 +207,49 @@ JavaScript, and Python only so far:
   `null`, as `JSON.parse` gives them; whole numbers up to 2^53 - 1 are
   integers, other numbers doubles, and `bigint`s integers too, as
   number text past 64 bits.
+- Lua: plain tables, strings, numbers, and booleans, as lua-cjson or
+  dkjson gives them. Null is `cjson.null`, dkjson's `json.null`,
+  Temper's `temper.null`, or a document of `nil`. A table is an array
+  if its metatable says so (dkjson's `__jsontype`, cjson's `array_mt`,
+  or `cjson.empty_array` itself), or if it has an element 1; otherwise
+  it's an object, so an empty table without a mark is `{}`, as cjson
+  writes it. Objects' members come sorted by name, since tables keep no
+  order. Integers are Lua's (on Lua 5.1 and LuaJIT, whole numbers up to
+  2^53 - 1, as in JavaScript).
 - Python: dicts, lists, `str`, `int`, `float`, `bool`, and `None`, as
   `json.loads` gives them, with `int`s past 64 bits as number text.
 
-Elsewhere, and in the interpreter, it walks `std/json` trees, as
-`JsonTreeNavigator` does. See [host values](../docs/host-values.md)
-for how each host's values differ from trees.
+In C++, Java, and Rust, making one panics, saying it isn't supported
+there yet: use `nodes`, on `std/json` trees. In the interpreter it
+walks trees, as `JsonTreeNavigator` does. See [host
+values](../docs/host-values.md) for how each host's values differ from
+trees.
 
-    @connected(["csharp", "js", "py"])
+Like the tree navigator, its `kind` panics, saying why, on a node that
+isn't one of these, as a query's document, which a query checks
+first. Walks pass over nodes they can't read, but anything reading one
+asks its kind.
+
+The language without a value navigator, if this is one, by name.
+
+    @connected(["cpp", "java", "rust"])
+    @keep
+    let valueNavigatorMissingIn(): String { "" }
+
+A panic, saying why, for wrong input.
+
+    @connected
+    @keep
+    let panicWith(message: String): Void { panic() }
+
+    @connected(["csharp", "js", "lua", "py"])
     export class JsonValueNavigator extends JsonNavigator {
+      public constructor() {
+        let missingIn = valueNavigatorMissingIn();
+        if (!missingIn.isEmpty) {
+          panicWith("JsonValueNavigator isn't supported yet in ${missingIn}: query std/json trees, with nodes or JsonTreeNavigator");
+        }
+      }
       public kind(node: AnyValue): Int { jsonTreeNavigator.kind(node) }
       public memberOr(node: AnyValue, name: String, missing: AnyValue): AnyValue {
         jsonTreeNavigator.memberOr(node, name, missing)
@@ -360,11 +398,12 @@ last value, at the name's first place. Numbers are checked by
 comparisons, which hold however a host keeps them, and, on hosts that
 keep integers exactly (not JavaScript), by kind too.
 
-    @connected(["csharp", "js", "py"])
+    @connected(["csharp", "js", "lua", "py"])
     @keep
     let jsonValueOf(text: String): AnyValue { parseJson(text) orelse panic() }
 
     test("host values") {
+      if (!valueNavigatorMissingIn().isEmpty) { return; }
       let host = new JsonValueNavigator();
       let check(text: String, queries: List<String>): Void {
         let document = jsonValueOf(text);
@@ -390,13 +429,20 @@ keep integers exactly (not JavaScript), by kind too.
         "$[?@ == true]", "$[?@ == false]", "$[?@ == null]", "$[?@ == $[12]]", "$[?@ == $[13]]",
         "$[?length(@) == 0]", "$[?length(@) == 1]", "$[?@ > 'a' || @ >= 1]", "$[-3:]", "$[::-4]",
       ]);
-      check("{\"x\": [{\"y\": [1, {\"z\": \"\\u00e9\"}]}], \"a\\u0062\": \"d\"}", [
+      // Names in sorted order, as Lua, whose tables keep none, walks them.
+      check("{\"a\\u0062\": \"d\", \"x\": [{\"y\": [1, {\"z\": \"\\u00e9\"}]}]}", [
         "$..z", "$..*", "$.x[0].y[1:]", "$.x[-1].y[-1].z", "$.ab", "$[?@ == 'd']",
         "$..[?match(@, '.')]", "$..[?search(@, '\u{e9}')]",
       ]);
-      // Exact past 2^53, and number text past 64 bits, where the host
-      // keeps integers exactly.
+      // Exact past 2^53 where the host keeps 64-bit integers exactly, and
+      // number text past 64 bits where it keeps those too.
       if (host.kind(jsonValueOf("9007199254740993")) == kindInteger) {
+        check("[9007199254740993, 9007199254740992, 9223372036854775807, -9223372036854775807, 1, 1.0]", [
+          "$[?@ == 9007199254740993]", "$[?@ > 9007199254740992]", "$[?@ == 9223372036854775807]",
+          "$[?@ < -9223372036854775806]",
+        ]);
+      }
+      if (host.kind(jsonValueOf("100000000000000000000")) == kindNumberText) {
         let numbers = "[9007199254740993, 9007199254740992, 9223372036854775807, 9223372036854775808, -9223372036854775809, 100000000000000000000, 1, 1.0, 1e2, 2.5E-3, -0, 1.5e300]";
         check(numbers, [
           "$[?@ == 9007199254740993]", "$[?@ > 9007199254740992]", "$[?@ == 9223372036854775807]",
@@ -414,6 +460,35 @@ keep integers exactly (not JavaScript), by kind too.
         let treeKinds = kinds(jsonTreeNavigator, parseJson(numbers) orelse panic());
         assert(hostKinds == treeKinds) { "${hostKinds}, not ${treeKinds}" };
       }
+    }
+
+A navigator given what it can't read panics, saying so, rather than
+selecting nothing: a query checks its document first, and `kind`
+checks each node it's asked about. Where there's no value navigator
+yet, making one panics.
+
+    test("wrong input panics") { test =>
+      let path = JsonPath.compile("$.a") orelse panic();
+      let tree = parseJson("{\"a\": 1}") orelse panic();
+      // A node of the test navigator's, which neither reads.
+      let other = fake(kindNull, "");
+      test.assertPanics { path.nodesIn(other, jsonTreeNavigator); };
+      test.assertPanics { jsonTreeNavigator.kind(other); };
+      if (valueNavigatorMissingIn().isEmpty) {
+        let host = new JsonValueNavigator();
+        test.assertPanics { path.nodesIn(other, host); };
+        test.assertPanics { host.kind(other); };
+        let document = jsonValueOf("{\"a\": 1}");
+        if (!(document is JsonSyntaxTree)) {
+          // Each the other's documents.
+          test.assertPanics { path.nodesIn(tree, host); };
+          test.assertPanics { path.nodesIn(document, jsonTreeNavigator); };
+        }
+        assert(path.nodesIn(document, host).length == 1);
+      } else {
+        test.assertPanics { new JsonValueNavigator(); };
+      }
+      assert(path.nodes(tree).length == 1);
     }
 
 The tree navigator gives what `nodes` and `values` give.

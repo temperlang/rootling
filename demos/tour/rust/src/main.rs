@@ -76,8 +76,8 @@ fn main() -> ExitCode {
     };
     let document = match parse_json(source) {
         Ok(document) => document,
-        Err(error) => {
-            eprintln!("jpath: not JSON: {}", error.problem());
+        Err(_) => {
+            eprintln!("jpath: not JSON");
             return ExitCode::from(1);
         }
     };

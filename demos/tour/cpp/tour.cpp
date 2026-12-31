@@ -92,7 +92,7 @@ int main(int argc, char ** argv) {
   }
   auto parsed = temper_std::parseJson(source.str());
   if (!parsed.has_value()) {
-    std::cerr << "jpath: not JSON: " << parsed.error()->problem.str() << "\n";
+    std::cerr << "jpath: not JSON\n";
     return 1;
   }
   auto document = parsed.value();
