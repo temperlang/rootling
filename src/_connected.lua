@@ -219,10 +219,12 @@ do
     if t == "string" then
       return STRING
     elseif t == "number" then
-      if mathType ~= nil then
-        return mathType(node) == "integer" and INTEGER or FLOAT
+      if mathType ~= nil and mathType(node) == "integer" then
+        return INTEGER
       end
-      -- Lua 5.1 and LuaJIT: doubles, integers when whole and exact.
+      -- Floats, as Lua 5.1 and LuaJIT keep every number, and lua-cjson
+      -- 2.1.0.10 even on Lua 5.4: integers when whole and exact, as in
+      -- JavaScript.
       return (node == floor(node) and node >= -SAFE and node <= SAFE) and INTEGER or FLOAT
     elseif t == "boolean" then
       return node and TRUE or FALSE

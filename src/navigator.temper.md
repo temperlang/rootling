@@ -214,8 +214,9 @@ JavaScript, Lua, and Python only so far:
   or `cjson.empty_array` itself), or if it has an element 1; otherwise
   it's an object, so an empty table without a mark is `{}`, as cjson
   writes it. Objects' members come sorted by name, since tables keep no
-  order. Integers are Lua's (on Lua 5.1 and LuaJIT, whole numbers up to
-  2^53 - 1, as in JavaScript).
+  order. Integers are Lua's, and floats that are whole up to 2^53 - 1,
+  as in JavaScript (all numbers on Lua 5.1 and LuaJIT, and lua-cjson
+  2.1.0.10's even on Lua 5.4).
 - Python: dicts, lists, `str`, `int`, `float`, `bool`, and `None`, as
   `json.loads` gives them, with `int`s past 64 bits as number text.
 
@@ -405,7 +406,8 @@ keep integers exactly (not JavaScript), by kind too.
 In Lua, `cjsonValuesOf` gives the same text as lua-cjson parses it,
 each way it can mark arrays (see `src/_connected.lua`), if it's
 installed; elsewhere, none. Its numbers are all doubles, as cjson's
-are, so it's checked only where numbers compare by value.
+are, so its paths are checked here only where numbers compare by
+value, and its kinds below.
 
     @connected(["lua"])
     @keep
@@ -486,6 +488,31 @@ are, so it's checked only where numbers compare by value.
         let hostKinds = kinds(host, jsonValueOf(numbers));
         let treeKinds = kinds(jsonTreeNavigator, parseJson(numbers) orelse panic());
         assert(hostKinds == treeKinds) { "${hostKinds}, not ${treeKinds}" };
+      }
+    }
+
+Where a host's JSON numbers are all doubles (JavaScript's, Lua 5.1's
+and LuaJIT's, and lua-cjson's, even on Lua 5.4), whole ones up to
+2^53 − 1 in magnitude are integers, `Int64`s in a copy, so `4` copies
+as `4`, not `4.0`. Past that a double may not be exact, so it's a
+float, as fractions are; `-0` is `0`, as such hosts can't tell `-0`
+from `-0.0`.
+
+    test("whole doubles are integers") {
+      if (!valueNavigatorMissingIn().isEmpty) { return; }
+      let host = new JsonValueNavigator();
+      let text = "[4, 9007199254740991, -9007199254740991, 9007199254740992, -9007199254740992, -0, -0.0, 1e300, 2.5]";
+      let documents = new ListBuilder<AnyValue>();
+      // The host's own values, where it keeps doubles only.
+      if (host.kind(jsonValueOf("9007199254740993")) != kindInteger) { documents.add(jsonValueOf(text)); }
+      documents.addAll(cjsonValuesOf(text));
+      for (let document of documents.toList()) {
+        let kinds = new ListBuilder<String>();
+        host.forEachChild(document) { name: String?, i: Int, child: AnyValue => kinds.add(host.kind(child).toString()); }
+        assert(kinds.join(" ") { k => k } == "3 3 3 4 4 3 3 4 4");
+        let copy = jsonText(treeOf(host, document));
+        let expected = "[4,9007199254740991,-9007199254740991,9007199254740992.0,-9007199254740992.0,0,0,1.0e+300,2.5]";
+        assert(copy == expected) { copy };
       }
     }
 

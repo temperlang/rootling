@@ -110,7 +110,8 @@ whose names and values are stable, and reads numbers as 64-bit
 lua-cjson or dkjson, or `json.loads` gives, with no `parseJson` first,
 which on big documents is most of a query's time. It's experimental;
 see [host values](docs/host-values.md) for how host values differ from
-trees (JavaScript's numbers are all doubles, for one). It isn't
+trees (JavaScript's numbers are all doubles, for one, so whole ones
+up to 2^53 − 1 read as integers, `Int64`s in a copy). It isn't
 supported yet in C++, Java, and Rust, whose JSON libraries aren't in
 the box: making one panics, saying so, so query trees there, with
 `nodes` or `JsonTreeNavigator`. A navigator given what it can't read,

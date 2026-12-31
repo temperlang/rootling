@@ -415,10 +415,18 @@ whole document. Each of the navigator's cjson paths fails the test when
 broken. They found no bugs.
 
 lua-cjson 2.1.0.10 (LuaRocks' latest) gives every number as a double,
-even on Lua 5.4, so there `4` is a float, and a copy into a tree is
-`4.0`; comparisons are unaffected, so cjson's values are checked only by
-the paths queries select, not by kinds or copies. Newer lua-cjson, as
-OpenResty ships it, gives Lua 5.4 integers.
+even on Lua 5.4 (newer lua-cjson, as OpenResty ships it, gives Lua 5.4
+integers). So on Lua 5.4 too, as on 5.1, LuaJIT, and JavaScript, a
+whole float up to 2^53 − 1 in magnitude is an integer: its kind is
+`kindInteger`, `integerOf` gives it as an `Int64`, and a copy into a
+tree is a `JsonInt64`, so `4` copies as `4`, not `4.0`. Past 2^53 − 1 a
+double may not be exact (2^53 + 1 reads as 2^53), so whole ones there,
+such as `9007199254740992` or `1e300`, are floats, as fractions are,
+and copy as `9007199254740992.0` and `1.0e+300`. `-0` and `-0.0` are
+both integer `0`, as these hosts can't tell them apart (a tree keeps
+`-0.0` a float). A test, "whole doubles are integers", checks these
+kinds and copies for cjson's values and for JavaScript's and Lua 5.1's
+own.
 
 **lua-cjson is a test-only dependency,** but Temper libraries can't
 declare one yet, so the Lua tests look for it themselves (`require`,
