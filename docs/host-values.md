@@ -399,3 +399,51 @@ JavaScript's `Error`, Python's `BaseException`, a Lua error, a C++
 value navigator, and print results with the host's own JSON writer, so
 every tour still prints the same. A document that isn't JSON now says
 only `not JSON`, as each parser describes it in its own words.
+
+## Round six (2026-12-31)
+
+**Lua's tests read lua-cjson's values,** as well as the tables built
+from `parseJson`'s trees: `cjsonValuesOf` (connected for Lua, a test
+helper) parses each text of the "host values" test with lua-cjson,
+each way it marks arrays: with `array_mt`
+(`decode_array_with_array_mt(true)`, empty arrays too); plain, with
+empty arrays as `cjson.empty_array` and as tables marked with
+`empty_array_mt`; and cjson's default, all plain, where the text has no
+empty array, which the default reads as `{}`. Nulls are `cjson.null`.
+New texts cover nulls and empty arrays and objects, nested and as the
+whole document. Each of the navigator's cjson paths fails the test when
+broken. They found no bugs.
+
+lua-cjson 2.1.0.10 (LuaRocks' latest) gives every number as a double,
+even on Lua 5.4, so there `4` is a float, and a copy into a tree is
+`4.0`; comparisons are unaffected, so cjson's values are checked only by
+the paths queries select, not by kinds or copies. Newer lua-cjson, as
+OpenResty ships it, gives Lua 5.4 integers.
+
+**lua-cjson is a test-only dependency,** but Temper libraries can't
+declare one yet, so the Lua tests look for it themselves (`require`,
+in `src/_connected.lua`): missing, they fail, saying how to install it,
+unless `LUA_CJSON_OPTIONAL` is set, when they read no cjson values and
+say so on stderr (which `temper test` doesn't show). CI installs
+2.1.0.10-1 with Ubuntu's LuaRocks for Lua 5.4 and 5.1, LuaJIT using
+5.1's. Locally, either:
+
+    luarocks --lua-version 5.4 install --local lua-cjson 2.1.0.10-1
+    eval "$(luarocks --lua-version 5.4 path)"
+
+(likewise 5.1, for LuaJIT too), or build it from its source
+(openresty/lua-cjson, tag 2.1.0.10) against each Lua's headers and
+point `LUA_CPATH` at the directory:
+
+    cc -O2 -fPIC -shared -I<lua's include dir> lua_cjson.c strbuf.c fpconv.c -o <dir>/cjson.so
+    LUA_CPATH='<dir>/?.so;;' temper test -b lua
+
+**Benchmark.** `rootling-values` now loads with lua-cjson
+(`array_mt`), so the benchmark needs it, and its load time is cjson's.
+The compliance suite gives 749 of 753 through it on Lua 5.4, the same 4
+failing, and the benchmark's 19 queries give Rootling's values, in
+another order for the two descendant queries, as before.
+
+**The Lua tour stays on `parseJson`:** objects print in the document's
+order in every tour, which cjson's tables don't keep, and the tour
+would need cjson to run.

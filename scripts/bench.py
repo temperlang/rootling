@@ -646,6 +646,9 @@ def packages(languages):
     if "js" in languages:
         lock = json.loads((BENCH / "js" / "package-lock.json").read_text())["packages"]
         found["jsonpath-plus"] = lock["node_modules/jsonpath-plus"]["version"]
+    if "lua" in languages:
+        # rootling-values parses with lua-cjson, installed, not locked.
+        found["lua-cjson"] = command_output([LANGUAGES["lua"]["run"][0], "-e", "print(require('cjson')._VERSION)"])
     if "py" in languages:
         lock = tomllib.loads((ROOT / "uv.lock").read_text())
         for package in lock["package"]:

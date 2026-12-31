@@ -12,7 +12,7 @@ the queries it answered correctly. Results, and what they mean, are in
 | C# | JsonPath.Net; also rootling-values, Rootling over `JsonDocument` values | `csharp/`, `packages.lock.json` |
 | Java | Jayway JsonPath | `java/`, Gradle, `gradle.lockfile` |
 | JavaScript | jsonpath-plus; also rootling-values, Rootling over `JSON.parse` values | `js/`, `package-lock.json` |
-| Lua | (none usual; Rootling alone); also rootling-values, Rootling over plain tables, converted from `parseJson`'s trees, as Lua has no parser of its own | `lua/` |
+| Lua | (none usual; Rootling alone); also rootling-values, Rootling over lua-cjson's tables (arrays marked with `array_mt`), which it needs | `lua/`, lua-cjson as in [host values](../docs/host-values.md) |
 | Python | python-jsonpath, jsonpath-ng; also rootling-values, Rootling over `json.loads` values | `py/`, the repo's top-level `pyproject.toml` and `uv.lock` |
 | Rust | serde_json_path, jsonpath-rust | `rust/`, `Cargo.lock` |
 

@@ -402,19 +402,36 @@ keep integers exactly (not JavaScript), by kind too.
     @keep
     let jsonValueOf(text: String): AnyValue { parseJson(text) orelse panic() }
 
+In Lua, `cjsonValuesOf` gives the same text as lua-cjson parses it,
+each way it can mark arrays (see `src/_connected.lua`), if it's
+installed; elsewhere, none. Its numbers are all doubles, as cjson's
+are, so it's checked only where numbers compare by value.
+
+    @connected(["lua"])
+    @keep
+    let cjsonValuesOf(text: String): List<AnyValue> { [] }
+
     test("host values") {
       if (!valueNavigatorMissingIn().isEmpty) { return; }
       let host = new JsonValueNavigator();
-      let check(text: String, queries: List<String>): Void {
-        let document = jsonValueOf(text);
+      let checkIn(documents: List<AnyValue>, text: String, queries: List<String>): Void {
         let tree = parseJson(text) orelse panic();
-        for (let query of queries) {
-          let path = JsonPath.compile(query) orelse panic();
-          let byHost = path.nodesIn(document, host).join(" ") { n => n.path.toString() };
-          let byTree = path.nodes(tree).join(" ") { n => n.path.toString() };
-          assert(byHost == byTree) { "${query} on ${text}: ${byHost}, not ${byTree}" };
+        for (let document of documents) {
+          for (let query of queries) {
+            let path = JsonPath.compile(query) orelse panic();
+            let byHost = path.nodesIn(document, host).join(" ") { n => n.path.toString() };
+            let byTree = path.nodes(tree).join(" ") { n => n.path.toString() };
+            assert(byHost == byTree) { "${query} on ${text}: ${byHost}, not ${byTree}" };
+          }
         }
       }
+      let check(text: String, queries: List<String>): Void {
+        let documents = new ListBuilder<AnyValue>();
+        documents.add(jsonValueOf(text));
+        documents.addAll(cjsonValuesOf(text));
+        checkIn(documents.toList(), text, queries);
+      }
+      let checkExact(text: String, queries: List<String>): Void { checkIn([jsonValueOf(text)], text, queries); }
       let repeats = "{\"a\": 1, \"b\": [2, {\"c\": 3, \"c\": 4}], \"a\": 5}";
       check(repeats, [
         "$.*", "$..*", "$.a", "$.b[1].c", "$[?@ == 5]", "$.b[?@.c == 4]", "$.b[?@.c == 3]",
@@ -429,6 +446,16 @@ keep integers exactly (not JavaScript), by kind too.
         "$[?@ == true]", "$[?@ == false]", "$[?@ == null]", "$[?@ == $[12]]", "$[?@ == $[13]]",
         "$[?length(@) == 0]", "$[?length(@) == 1]", "$[?@ > 'a' || @ >= 1]", "$[-3:]", "$[::-4]",
       ]);
+      // Nulls and empty arrays and objects, nested, which hosts mark
+      // their own ways.
+      check("[null, [null], {\"a\": null, \"b\": []}, [[]], {\"c\": {}}, [], {}, [{}, [], null]]", [
+        "$..*", "$..[?@ == null]", "$..[?length(@) == 0]", "$[?@ == $[3]]", "$..[?@ == $[5]]",
+        "$..[?@ == $[6]]", "$..[?count(@.*) == 1]", "$[1][0]", "$[2].a", "$[2].b", "$[3][0]", "$..[0]",
+        "$[*][?@ == null]", "$..c", "$[5][0]", "$[7][1:]",
+      ]);
+      check("[]", ["$", "$[0]", "$.*", "$..*", "$[?@ == null]", "$[?length(@) == 0]"]);
+      check("{}", ["$", "$.a", "$.*", "$..*"]);
+      check("null", ["$", "$.a", "$[0]", "$.*"]);
       // Names in sorted order, as Lua, whose tables keep none, walks them.
       check("{\"a\\u0062\": \"d\", \"x\": [{\"y\": [1, {\"z\": \"\\u00e9\"}]}]}", [
         "$..z", "$..*", "$.x[0].y[1:]", "$.x[-1].y[-1].z", "$.ab", "$[?@ == 'd']",
@@ -437,20 +464,20 @@ keep integers exactly (not JavaScript), by kind too.
       // Exact past 2^53 where the host keeps 64-bit integers exactly, and
       // number text past 64 bits where it keeps those too.
       if (host.kind(jsonValueOf("9007199254740993")) == kindInteger) {
-        check("[9007199254740993, 9007199254740992, 9223372036854775807, -9223372036854775807, 1, 1.0]", [
+        checkExact("[9007199254740993, 9007199254740992, 9223372036854775807, -9223372036854775807, 1, 1.0]", [
           "$[?@ == 9007199254740993]", "$[?@ > 9007199254740992]", "$[?@ == 9223372036854775807]",
           "$[?@ < -9223372036854775806]",
         ]);
       }
       if (host.kind(jsonValueOf("100000000000000000000")) == kindNumberText) {
         let numbers = "[9007199254740993, 9007199254740992, 9223372036854775807, 9223372036854775808, -9223372036854775809, 100000000000000000000, 1, 1.0, 1e2, 2.5E-3, -0, 1.5e300]";
-        check(numbers, [
+        checkExact(numbers, [
           "$[?@ == 9007199254740993]", "$[?@ > 9007199254740992]", "$[?@ == 9223372036854775807]",
           "$[?@ < -9223372036854775807]", "$[?@ == 100000000000000000000]",
         ]);
         // std/json gives -2^63 as number text, for now, and hosts an
         // integer, so its kind isn't compared below.
-        check("[-9223372036854775808, -9223372036854775807]", ["$[?@ < -9223372036854775807]", "$[?@ == -9223372036854775807]"]);
+        checkExact("[-9223372036854775808, -9223372036854775807]", ["$[?@ < -9223372036854775807]", "$[?@ == -9223372036854775807]"]);
         let kinds(navigator: JsonNavigator, array: AnyValue): String {
           let out = new ListBuilder<String>();
           navigator.forEachChild(array) { name: String?, i: Int, child: AnyValue => out.add(navigator.kind(child).toString()); }

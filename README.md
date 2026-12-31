@@ -138,7 +138,11 @@ Or on every backend:
 
     temper test -b cpp -b csharp -b java -b js -b lua -b py -b rust --library rootling
 
-`--library rootling` leaves out the regex parser's own tests.
+`--library rootling` leaves out the regex parser's own tests. Lua's
+tests also need [lua-cjson](https://github.com/openresty/lua-cjson),
+for testing only (`luarocks install lua-cjson 2.1.0.10-1`; see [host
+values](docs/host-values.md#round-six-2026-12-31)), or
+`LUA_CJSON_OPTIONAL=1` to test without it.
 
 Source files in `src/` are literate Markdown: `query.temper.md` has
 the API and normalized paths, `parse.temper.md` the parser and type
